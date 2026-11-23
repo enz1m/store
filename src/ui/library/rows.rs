@@ -308,6 +308,10 @@ pub(crate) fn remote_is_removable(remote: &RemoteInfo) -> bool {
 
 // Keep refusal labels at every density: they provide the disclosure’s accessible name.
 pub(crate) fn refusal_chip<'a>(refusal: crate::services::Refusal) -> Element<'a, Message> {
+    // a phone row has no room for the sentence: the lock alone (the app page says why)
+    if enzui_widgets::phone::is_phone() {
+        return chrome::icon_chip("lock", "", ChipTone::Muted);
+    }
     chrome::icon_chip("lock", refusal.label, ChipTone::Muted)
 }
 

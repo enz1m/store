@@ -466,20 +466,30 @@ fn featured_panel<'a>(
         )
         .into()
     } else {
-        column![
+        let phone = enzui_widgets::phone::is_phone();
+        // a phone has no arrows to clear, and the action goes under the text (beside it, the
+        // text would have a few dozen pixels)
+        let inset = if phone { 20.0 } else { FEATURED_BANNER_INSET };
+        let identity: Element<'a, Message> = if phone {
+            column![details.width(Length::Fill), install.take().unwrap_or_else(|| Space::new().into())]
+                .spacing(SpaceToken::Sm.px())
+                .width(Length::Fill)
+                .into()
+        } else {
             row![
                 details.width(Length::Fill),
                 install.take().unwrap_or_else(|| Space::new().into())
             ]
             .spacing(SpaceToken::Md.px())
-            .width(Length::Fill),
-            screenshot(),
-        ]
+            .width(Length::Fill)
+            .into()
+        };
+        column![identity, screenshot()]
         .padding(
             iced::Padding::new(0.0)
                 .top(SpaceToken::Lg.px())
-                .left(FEATURED_BANNER_INSET)
-                .right(FEATURED_BANNER_INSET),
+                .left(inset)
+                .right(inset),
         )
         .into()
     };
@@ -545,7 +555,8 @@ fn featured_carousel<'a>(
 
     enz_carousel(pages, selected, Message::FeaturedPageSelected)
         .label(crate::i18n::label("Featured apps"))
-        .show_navigation(entries.len() > 1)
+        // a phone swipes between pages (and the arrows would eat the banner's width)
+        .show_navigation(entries.len() > 1 && !enzui_widgets::phone::is_phone())
         .indicator(FEATURED_INDICATOR)
         // Past the last banner comes the first again.
         .wrap(enzui_core::paging::Wrap::Wrap)
