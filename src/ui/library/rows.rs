@@ -153,7 +153,7 @@ pub(crate) fn installed_row<'a>(
         // build cannot apply it. The row says which, in the update's own
         // vocabulary; the Remove disclosure below is a separate answer to a
         // separate question and may differ.
-        actions = actions.push(refusal_chip(refusal));
+        actions = actions.push(refusal_chip_in_row(refusal));
     }
     match mutation.refusal() {
         None => {
@@ -176,7 +176,7 @@ pub(crate) fn installed_row<'a>(
                 .tooltip(crate::i18n::label("Remove")),
             );
         }
-        Some(refusal) => actions = actions.push(refusal_chip(refusal)),
+        Some(refusal) => actions = actions.push(refusal_chip_in_row(refusal)),
     }
 
     chrome::app_row(
@@ -308,11 +308,16 @@ pub(crate) fn remote_is_removable(remote: &RemoteInfo) -> bool {
 
 // Keep refusal labels at every density: they provide the disclosure’s accessible name.
 pub(crate) fn refusal_chip<'a>(refusal: crate::services::Refusal) -> Element<'a, Message> {
-    // a phone row has no room for the sentence: the lock alone (the app page says why)
+    chrome::icon_chip("lock", refusal.label, ChipTone::Muted)
+}
+
+/// A list row's refusal: on a phone the row has no room for the sentence, so the lock alone (the
+/// app page says why)
+pub(crate) fn refusal_chip_in_row<'a>(refusal: crate::services::Refusal) -> Element<'a, Message> {
     if enzui_widgets::phone::is_phone() {
         return chrome::icon_chip("lock", "", ChipTone::Muted);
     }
-    chrome::icon_chip("lock", refusal.label, ChipTone::Muted)
+    refusal_chip(refusal)
 }
 
 // Keep partial-removal warnings named at every density; another installation may remain.

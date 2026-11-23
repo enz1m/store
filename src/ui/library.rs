@@ -407,7 +407,7 @@ pub(crate) fn view<'a>(store: &'a Store, rows: &'a [AppEntry], width: f32) -> El
                     &[("arg0", &(entry.name))],
                 ))
                 .into(),
-                Some(refusal) => refusal_chip(refusal),
+                Some(refusal) => refusal_chip_in_row(refusal),
             };
             secondary.push(chrome::app_row(
                 entry.icon_image.as_ref(),
@@ -811,4 +811,4 @@ pub(crate) use rows::{
     installed_row, remote_is_removable, remote_scope, remote_title, repositories_error_description,
     repositories_error_title, update_check_notice,
 };
-pub(crate) use rows::{notice_chip, refusal_chip};
+pub(crate) use rows::{notice_chip, refusal_chip, refusal_chip_in_row};

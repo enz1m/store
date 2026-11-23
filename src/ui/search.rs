@@ -231,7 +231,7 @@ fn catalogue_row<'a>(
         // stays the one primary call to action.
         match repositories.authorization(&entry.origin).refusal() {
             None => chrome::discover_install(entry),
-            Some(refusal) => crate::ui::library::refusal_chip(refusal),
+            Some(refusal) => crate::ui::library::refusal_chip_in_row(refusal),
         }
     };
     // Keep every trailing state clear of the scrollbar gutter.
