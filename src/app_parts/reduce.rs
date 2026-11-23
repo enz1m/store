@@ -85,6 +85,29 @@ impl Store {
             Message::Navigate(route) => self.batch1_navigate(route),
             Message::Back => self.batch1_back(),
             Message::PhoneBack => {
+                // an open dialog closes first (topmost first), like Escape / its Cancel
+                if self.pending_remote_removal.is_some() {
+                    return self.update(Message::RemoveRemoteConfirmEvent(
+                        enzui_widgets::confirm_dialog::ConfirmDialogEvent::Resolved(
+                            enzui_core::modal::DismissCause::Escape,
+                        ),
+                    ));
+                }
+                if self.add_remote_form.is_some() {
+                    return self.update(Message::AddRemoteCancelled);
+                }
+                if self.repositories_focus.is_some() {
+                    return self.update(Message::CloseRepositoriesDialog);
+                }
+                if self.sandbox_dialog_open {
+                    return self.update(Message::CloseSandboxDialog);
+                }
+                if self.permissions_dialog_open {
+                    return self.update(Message::ClosePermissionsDialog);
+                }
+                if self.release_history_open {
+                    return self.update(Message::CloseReleaseHistory);
+                }
                 // a sub-page (details, a category, search, an expanded collection) goes back; a
                 // section goes to Discover; at Discover the system leaves the app
                 if self.expanded_collection.is_some()

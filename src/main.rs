@@ -158,16 +158,27 @@ fn classify_shortcut(event: &iced::Event) -> Option<Message> {
 
 // A modal that captures Escape must not also trigger route navigation.
 #[must_use]
-fn classify_escape_back(event: &iced::Event, status: iced::event::Status) -> Option<Message> {
-    if !matches!(status, iced::event::Status::Ignored) {
-        return None;
-    }
+// Phone Back (the system back gesture, delivered as Alt+Left) on every route, even when an open
+// dialog or a field took the key: PhoneBack closes the top thing first
+fn classify_phone_back(event: &iced::Event) -> Option<Message> {
     match event {
         iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key, modifiers, .. })
             if enzui_widgets::phone::is_phone() && enzui_widgets::phone::is_back_key(key, *modifiers) =>
         {
             Some(Message::PhoneBack)
         }
+        _ => None,
+    }
+}
+
+fn classify_escape_back(event: &iced::Event, status: iced::event::Status) -> Option<Message> {
+    if let Some(back) = classify_phone_back(event) {
+        return Some(back);
+    }
+    if !matches!(status, iced::event::Status::Ignored) {
+        return None;
+    }
+    match event {
         iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
             key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
             ..
@@ -208,7 +219,9 @@ fn classify_event_off_detail(
     ) {
         Some(Message::CloseRequested(id))
     } else {
-        classify_event(&event, status).or_else(|| classify_shortcut(&event))
+        classify_event(&event, status)
+            .or_else(|| classify_shortcut(&event))
+            .or_else(|| classify_phone_back(&event))
     }
 }
 
