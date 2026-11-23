@@ -163,6 +163,11 @@ fn classify_escape_back(event: &iced::Event, status: iced::event::Status) -> Opt
         return None;
     }
     match event {
+        iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key, modifiers, .. })
+            if enzui_widgets::phone::is_phone() && enzui_widgets::phone::is_back_key(key, *modifiers) =>
+        {
+            Some(Message::PhoneBack)
+        }
         iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
             key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
             ..

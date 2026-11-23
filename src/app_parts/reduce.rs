@@ -84,6 +84,20 @@ impl Store {
             // ---- navigation --------------------------------------------
             Message::Navigate(route) => self.batch1_navigate(route),
             Message::Back => self.batch1_back(),
+            Message::PhoneBack => {
+                // a sub-page (details, a category, search, an expanded collection) goes back; a
+                // section goes to Discover; at Discover the system leaves the app
+                if self.expanded_collection.is_some()
+                    || self.browse_category.is_some()
+                    || matches!(self.route, Route::Detail | Route::Search)
+                {
+                    self.batch1_back()
+                } else if self.route != Route::Discover {
+                    self.update(Message::Navigate(Route::Discover))
+                } else {
+                    Task::none()
+                }
+            }
             Message::CategorySelected(key) => self.batch1_category_selected(key),
 
             Message::OpenAppDetail(app_id) => {

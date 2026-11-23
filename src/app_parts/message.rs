@@ -26,6 +26,8 @@ pub(crate) enum Message {
     // navigation
     Navigate(Route),
     Back,
+    /// Phone: the system back gesture
+    PhoneBack,
     CategorySelected(String),
 
     OpenAppDetail(String),
@@ -435,6 +437,7 @@ impl enzui_core::crash_report::MessageKind for Message {
             Self::ReadOwnerRetryTick => "ReadOwnerRetryTick",
             Self::Navigate(..) => "Navigate",
             Self::Back => "Back",
+            Self::PhoneBack => "PhoneBack",
             Self::CategorySelected(..) => "CategorySelected",
             Self::OpenAppDetail(..) | Self::OpenAppDetailFrom { .. } => "OpenAppDetail",
             #[cfg(feature = "center")]

@@ -6,7 +6,7 @@ use enzui_widgets::app_shell::{ShellLayout, ShellTokens, enz_app_shell};
 use iced::Element;
 
 use crate::ui::topbar::BarMode;
-use crate::{Message, Store};
+use crate::{Message, Route, Store};
 
 pub(crate) const TITLEBAR_HEIGHT: f32 = 38.0;
 
@@ -42,11 +42,27 @@ pub(crate) fn view<'a>(store: &'a Store, width: f32) -> Element<'a, Message> {
         .fullscreen(store.chrome.fullscreen())
         .breakpoints(store.themes.theme().breakpoints)
         .titlebar(move || crate::ui::topbar::titlebar(store, width));
+    let phone = enzui_widgets::phone::is_phone();
     // A wired zero-height slot still registers a blank band.
-    if mode.nav_is_stacked() {
+    if mode.nav_is_stacked() && !phone {
         shell = shell.subtitlebar(move || {
             crate::ui::topbar::stacked_nav_row(route, &stacked_activity, width)
         });
     }
-    shell.into_element()
+    if !phone {
+        return shell.into_element();
+    }
+    // Phone: Discover / Categories / Library in a bottom bar (an app's page keeps it, like the
+    // App Store and Play Store)
+    use enzui_widgets::phone::{NavItem, enz_bottom_nav};
+    let current = match route {
+        Route::Detail | Route::Search => store.previous_route,
+        r => r,
+    };
+    let items = crate::ui::topbar::NAV_ROUTES
+        .iter()
+        .map(|r| NavItem::new(r.icon(), r.title(), *r == current, Message::Navigate(*r)))
+        .collect();
+    iced::widget::column![iced::widget::container(shell.into_element()).height(iced::Length::Fill), enz_bottom_nav(items)]
+        .into()
 }
