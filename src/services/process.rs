@@ -195,7 +195,26 @@ pub(crate) fn build_request(
 // The owner-private directory the child runs in, from the framework runtime
 // directory authority.
 fn private_working_directory() -> Result<PathBuf, RouteFailure> {
-    working_directory_from(runtime_dir::runtime_dir())
+    working_directory_from(runtime_dir::runtime_dir()).or_else(|refused| {
+        // some phone sessions run with XDG_RUNTIME_DIR=/tmp (shared, so refused above): use
+        // an owner-private directory of Store's own instead
+        if enzui_widgets::phone::is_phone() {
+            phone_private_directory().ok_or(refused)
+        } else {
+            Err(refused)
+        }
+    })
+}
+
+// `~/.cache/enzim-store-run`, created 0700; used only if it is ours, a real directory (not a
+// symlink) and private
+fn phone_private_directory() -> Option<PathBuf> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+    let dir = PathBuf::from(std::env::var_os("HOME")?).join(".cache/enzim-store-run");
+    let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir);
+    let meta = std::fs::symlink_metadata(&dir).ok()?;
+    let uid = std::fs::metadata("/proc/self").ok()?.uid();
+    (meta.is_dir() && meta.uid() == uid && meta.permissions().mode() & 0o077 == 0).then_some(dir)
 }
 
 // Accept only a runtime directory the authority proved owner-private; a
