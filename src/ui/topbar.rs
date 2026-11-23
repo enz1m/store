@@ -403,6 +403,16 @@ pub(crate) fn titlebar(store: &crate::Store, width: f32) -> Element<'_, Message>
                 .id(iced::advanced::widget::Id::new("store-back"))
                 .into_element(),
         );
+    } else if enzui_widgets::phone::is_phone() {
+        // phone: the section's title (the sections themselves are in the bottom bar)
+        let title: Element<'_, Message> = iced::widget::container(
+                iced::widget::text(store.route.title())
+                    .size(26.0)
+                    .font(iced::Font { weight: iced::font::Weight::Bold, ..iced::Font::DEFAULT }),
+            )
+            .padding(iced::Padding::ZERO.left(8.0))
+            .into();
+        bar = bar.leading(title);
     }
     actions.push(search_action(store));
     let badge = store.update_discovery.badge();
