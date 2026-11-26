@@ -17,6 +17,9 @@ pub(crate) struct Store {
     pub(crate) permission_service: bool,
     pub(crate) route: Route,
     pub(crate) previous_route: Route,
+    /// The last bottom-bar section shown (Discover / Categories / Library), where Back from a
+    /// Search or details page reached by Back lands.
+    pub(crate) last_section: Route,
     pub browse_category: Option<String>,
     /// `None` shows sectioned Discover; a collection opens its full list.
     pub expanded_collection: Option<model::CollectionKind>,

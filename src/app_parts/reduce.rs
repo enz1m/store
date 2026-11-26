@@ -86,6 +86,34 @@ impl Store {
             Message::Back => self.batch1_back(),
             Message::PhoneBack => {
                 // an open dialog closes first (topmost first), like Escape / its Cancel
+                use enzui_core::modal::DismissCause;
+                if self.titlebar_overflow_open {
+                    self.titlebar_overflow_open = false;
+                    return Task::none();
+                }
+                if self.search_popup_open {
+                    return self.update(Message::SearchPopupDismissed);
+                }
+                if self.library_sort_menu_open {
+                    return self.update(Message::LibrarySortMenu(false));
+                }
+                if self.install_consent.is_some() {
+                    return self.update(Message::InstallConsentCancel);
+                }
+                if self.pending_uninstall.is_some() {
+                    return self.update(Message::UninstallConfirmEvent(
+                        enzui_widgets::confirm_dialog::ConfirmDialogEvent::Resolved(
+                            DismissCause::Escape,
+                        ),
+                    ));
+                }
+                if self.screenshot_viewer.is_some() {
+                    return self.update(Message::ScreenshotViewerEvent(
+                        enzui_widgets::full_screen_overlay::FullScreenOverlayEvent::Dismissed(
+                            DismissCause::Escape,
+                        ),
+                    ));
+                }
                 if self.pending_remote_removal.is_some() {
                     return self.update(Message::RemoveRemoteConfirmEvent(
                         enzui_widgets::confirm_dialog::ConfirmDialogEvent::Resolved(
@@ -107,6 +135,12 @@ impl Store {
                 }
                 if self.release_history_open {
                     return self.update(Message::CloseReleaseHistory);
+                }
+                if self.ratings_breakdown_open {
+                    return self.update(Message::ToggleRatingsBreakdown);
+                }
+                if self.library_activity_open && self.route == Route::Library {
+                    return self.update(Message::LibraryActivityToggled);
                 }
                 // a sub-page (details, a category, search, an expanded collection) goes back; a
                 // section goes to Discover; at Discover the system leaves the app

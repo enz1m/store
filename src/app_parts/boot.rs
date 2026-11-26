@@ -138,6 +138,7 @@ impl Store {
             route: boot_route,
             // With no route history, Back must remain on the startup route.
             previous_route: boot_route,
+            last_section: boot_route,
             browse_category: boot_category,
             expanded_collection: None,
             featured_page: None,

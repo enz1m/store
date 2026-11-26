@@ -17,6 +17,9 @@ impl Store {
         if route != self.route {
             self.previous_route = self.route;
         }
+        if !matches!(route, Route::Search | Route::Detail) {
+            self.last_section = route;
+        }
         if route == Route::Categories {
             self.browse_category = None;
         }
@@ -41,13 +44,27 @@ impl Store {
         if self.route == Route::Detail && next != Route::Detail {
             self.cancel_detail_requests();
         }
+        // The single back slot is used up: a page reached by Back (Search after an app's
+        // details) goes back to its section next, not to itself again.
+        if matches!(next, Route::Search | Route::Detail) {
+            self.previous_route = self.section_route();
+        }
         self.route = next;
         Task::batch(self.close_detail_modals_for_host())
+    }
+
+    /// The bottom-bar section the current page belongs to (the last section shown).
+    pub(crate) fn section_route(&self) -> Route {
+        match self.last_section {
+            Route::Search | Route::Detail => Route::Discover,
+            section => section,
+        }
     }
 
     pub(crate) fn batch1_category_selected(&mut self, key: String) -> Task<Message> {
         self.browse_category = Some(key);
         self.route = Route::Categories;
+        self.last_section = Route::Categories;
         let to_top = Self::scroll_geometry_to_top(&self.category_scroll, CATEGORY_LIST_ID);
         let geometry = self.category_scroll.clone();
         let icons = self.fetch_visible_row_icons(&geometry);
