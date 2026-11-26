@@ -407,10 +407,10 @@ pub(crate) fn titlebar(store: &crate::Store, width: f32) -> Element<'_, Message>
         // phone: the section's title (the sections themselves are in the bottom bar)
         let title: Element<'_, Message> = iced::widget::container(
                 iced::widget::text(store.route.title())
-                    .size(26.0)
+                    // the large root-page title the other apps use, at the bar's 16 px margin
+                    .size(30.0)
                     .font(iced::Font { weight: iced::font::Weight::Bold, ..iced::Font::DEFAULT }),
             )
-            .padding(iced::Padding::ZERO.left(8.0))
             .into();
         bar = bar.leading(title);
     }
