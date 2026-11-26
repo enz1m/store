@@ -54,7 +54,7 @@ pub(crate) fn view<'a>(store: &'a Store, width: f32) -> Element<'a, Message> {
     }
     // Phone: Discover / Categories / Library in a bottom bar (an app's page keeps it, like the
     // App Store and Play Store)
-    use enzui_widgets::phone::{NavItem, enz_floating_nav_pages};
+    use enzui_widgets::phone::{NavItem, enz_nav_pages};
     let current = match route {
         Route::Detail | Route::Search => store.previous_route,
         r => r,
@@ -64,6 +64,7 @@ pub(crate) fn view<'a>(store: &'a Store, width: f32) -> Element<'a, Message> {
         .map(|r| NavItem::new(r.icon(), r.title(), *r == current, Message::Navigate(*r)))
         .collect();
     // the sections swipe sideways too (the featured carousel keeps its own swipe)
-    // iOS-style floating glass tab bar: the page scrolls under it
-    enz_floating_nav_pages(shell.into_element(), items)
+    // the sections swipe sideways too (the featured carousel keeps its own swipe); the bar is
+    // solid or floating as Settings says
+    enz_nav_pages(shell.into_element(), items)
 }
