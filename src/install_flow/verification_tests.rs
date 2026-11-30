@@ -48,6 +48,35 @@ fn offline_home_and_detail_use_the_installed_apps_repository() {
 }
 
 #[test]
+fn official_catalogue_keeps_the_previously_visible_apps_in_place() {
+    use crate::services::{ENZIMOS_REPOSITORY, InstallScope, RemoteInfo};
+
+    let mut store = browse_store();
+    store.remotes = vec![RemoteInfo {
+        name: ENZIMOS_REPOSITORY.origin.into(),
+        url: ENZIMOS_REPOSITORY.url.into(),
+        options: "system".into(),
+        ..Default::default()
+    }];
+    let installed = AppEntry {
+        origin: ENZIMOS_REPOSITORY.origin.into(),
+        installed: true,
+        install_scope: InstallScope::System,
+        ..app("org.test.Installed", "Installed")
+    };
+    store.installed = vec![installed.clone()];
+    assert_eq!(store.enzimos_home_entries(), vec![&installed]);
+
+    let updated = AppEntry {
+        name: "Updated name".into(),
+        ..installed
+    };
+    let new_entry = app("org.test.Available", "Available");
+    store.enzimos_apps = vec![new_entry.clone(), updated.clone()];
+    assert_eq!(store.enzimos_home_entries(), vec![&updated, &new_entry]);
+}
+
+#[test]
 fn search_promotes_verified_enzimos_apps_when_the_catalogue_arrives() {
     use crate::services::{ENZIMOS_REPOSITORY, RemoteInfo, RemoteLoad};
 

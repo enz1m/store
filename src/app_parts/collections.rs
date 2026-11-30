@@ -52,18 +52,28 @@ impl Store {
     }
 
     pub(crate) fn enzimos_home_entries(&self) -> Vec<&AppEntry> {
-        if !self.enzimos_apps.is_empty() {
-            return self.enzimos_apps.iter().collect();
-        }
-        // Fresh offline installs have deployments before the first catalogue refresh.
+        // Keep the installed rows in place when the remote catalogue arrives.
         let mut seen = std::collections::HashSet::new();
-        self.installed
+        let mut entries: Vec<_> = self
+            .installed
             .iter()
             .filter(|row| {
                 from_enzimos_remote(&self.remotes, &row.origin, &row.install_scope)
                     && seen.insert(row.id.as_str())
             })
-            .collect()
+            .map(|row| {
+                self.enzimos_apps
+                    .iter()
+                    .find(|entry| entry.id == row.id)
+                    .unwrap_or(row)
+            })
+            .collect();
+        entries.extend(
+            self.enzimos_apps
+                .iter()
+                .filter(|entry| seen.insert(entry.id.as_str())),
+        );
+        entries
     }
 
     pub(crate) fn installed_ids(&self) -> Vec<String> {
