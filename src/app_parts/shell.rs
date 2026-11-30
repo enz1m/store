@@ -87,12 +87,13 @@ impl Store {
             // The Repositories dialog sits right over the page, under the
             // Add repository dialog and the removal confirmation it opens.
             let page = ui::repositories::present(self, size, page);
-            // The review runs in the background; only a failed review needs the dialog.
-            let page = if self
-                .install_consent
-                .as_ref()
-                .is_some_and(|consent| consent.error.is_some())
-            {
+            // Install opens the review immediately. An update without added
+            // access can settle in the background and skip the dialog.
+            let page = if self.install_consent.as_ref().is_some_and(|consent| {
+                consent.kind == crate::model::OpKind::Install
+                    || consent.plan.is_some()
+                    || consent.error.is_some()
+            }) {
                 crate::install_consent::present(self, size, page)
             } else {
                 ui::closed_dialog_host(page)

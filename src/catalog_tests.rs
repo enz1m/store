@@ -20,7 +20,7 @@ fn memory_cache() -> (PersistStore<CatalogIndex>, InMemoryBackend) {
 
 // Whether the rendered frame contains `needle` anywhere in its text or its
 // accessible labels.
-fn render_finds(store: &Store, needle: &str) -> bool {
+pub(crate) fn render_finds(store: &Store, needle: &str) -> bool {
     use iced_test::selector::Candidate;
     let needle = needle.to_owned();
     let view = store.view();

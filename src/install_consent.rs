@@ -1078,7 +1078,7 @@ mod tests {
     fn update_plan(consent: &Consent, added: bool) -> Value {
         json!({"schema_version":1,"action":"update","review_token":"a".repeat(64),"remote":{"name":consent.remote},
             "installed":{"ref":format!("app/{}/x86_64/stable",consent.app_id),"commit":"b".repeat(64)},
-            "operations":[{"type":"update","ref":format!("app/{}/x86_64/stable",consent.app_id),"commit":"c".repeat(64),"metadata":{"Context":{"shared":"network;"}}}],
+            "operations":[{"type":"update","ref":format!("app/{}/x86_64/stable",consent.app_id),"commit":"c".repeat(64),"metadata":{"Application":{"name":consent.app_id},"Context":{"shared":"network;"}}}],
             "requires_consent":added,"permission_additions":[],"override_sources":[]})
     }
 
@@ -1126,6 +1126,10 @@ mod tests {
             .collect();
         assert_eq!(added, [("pulseaudio", true)]);
         assert!(store.operations.is_empty());
+        assert!(crate::catalog_tests::render_finds(
+            &store,
+            "Check what this update can access before it is applied."
+        ));
         let _ = store.update(Message::InstallConsentCancel);
         assert!(store.operations.is_empty());
         assert!(store.confirmed_install.is_none());
@@ -1144,13 +1148,18 @@ mod tests {
         let generation = consent.generation;
         let plan = json!({"direct":true,"action":"install","remote":{"name":consent.remote,"gpg_verify":true},
             "operations":[{"type":"install","ref":"app/org.test.Consent/x86_64/stable",
-                "metadata":{"Context":{"filesystems":"home;","devices":"all;","shared":"network;"}}}]});
+                "metadata":{"Application":{"name":"org.test.Consent"},"Context":{"filesystems":"home;","devices":"all;","shared":"network;"}}}]});
         let _ = store.install_review_loaded(generation, Ok(plan.clone()));
         let consent = store
             .install_consent
             .as_ref()
             .expect("waits for confirmation");
+        assert_eq!(consent.restrictions.len(), 3);
         assert!(consent.restrictions.iter().all(|row| row.broad));
+        assert!(crate::catalog_tests::render_finds(
+            &store,
+            "Check what this app can access before it is installed."
+        ));
         assert!(store.operations.is_empty());
         let _ = store.update(Message::InstallConsentCancel);
         assert!(store.install_consent.is_none());
