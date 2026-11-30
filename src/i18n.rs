@@ -9,12 +9,23 @@ fn catalog() -> Catalog {
     CATALOG
         .get_or_init(|| {
             let mut builder = CatalogBuilder::new();
-            builder
-                .add_resource("en-US", include_str!("../assets/locales/en-US.ftl"))
-                .expect("valid bundled translations");
-            builder
-                .add_resource("es", include_str!("../assets/locales/es.ftl"))
-                .expect("valid bundled translations");
+            for (locale, resource) in [
+                ("en-US", include_str!("../assets/locales/en-US.ftl")),
+                ("en-GB", include_str!("../assets/locales/en-GB.ftl")),
+                ("de", include_str!("../assets/locales/de.ftl")),
+                ("es", include_str!("../assets/locales/es.ftl")),
+                ("fr", include_str!("../assets/locales/fr.ftl")),
+                ("hu", include_str!("../assets/locales/hu.ftl")),
+                ("it", include_str!("../assets/locales/it.ftl")),
+                ("nl", include_str!("../assets/locales/nl.ftl")),
+                ("pl", include_str!("../assets/locales/pl.ftl")),
+                ("pt-BR", include_str!("../assets/locales/pt-BR.ftl")),
+                ("sv", include_str!("../assets/locales/sv.ftl")),
+            ] {
+                builder
+                    .add_resource(locale, resource)
+                    .expect("valid bundled translations");
+            }
             builder.build()
         })
         .clone()
