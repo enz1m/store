@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6 — 2026-11-30
+
+- Translate the app into the supported desktop languages.
+
 ## 0.1.5 — 2026-11-30
 
 - Keep enzim Apps above Featured in Discover as the Flathub catalogue loads.
