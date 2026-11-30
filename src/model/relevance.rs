@@ -7,7 +7,7 @@ use super::*;
 // ---------------------------------------------------------------------------
 
 // Relevance score (higher = better match):
-//   100  exact name match (case-insensitive)
+//   100  exact name or app ID suffix match (case-insensitive)
 //    80  name starts with query
 //    70  a word of the name starts with query
 //    60  name contains query
@@ -29,7 +29,12 @@ pub(crate) const DIRECT_MATCH: u32 = 40;
 /// `query` must already be lowercased and trimmed by the caller.
 pub(crate) fn match_tier(entry: &AppEntry, query: &str) -> u32 {
     let name_lower = entry.name.to_ascii_lowercase();
-    if name_lower == query {
+    if name_lower == query
+        || entry
+            .id
+            .rsplit_once('.')
+            .is_some_and(|(_, name)| name.eq_ignore_ascii_case(query))
+    {
         100
     } else if name_lower.starts_with(query) {
         80
