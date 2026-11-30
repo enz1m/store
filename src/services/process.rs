@@ -36,6 +36,7 @@ pub(crate) const FLATPAK_ENV_ALLOWLIST: &[&str] = &[
     "PATH",
     "HOME",
     "XDG_DATA_HOME",
+    "FLATPAK_USER_DIR",
     "XDG_DATA_DIRS",
     "XDG_CONFIG_HOME",
     "XDG_CACHE_HOME",

@@ -38,6 +38,8 @@ pub(crate) struct Operation {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum OperationTerminal {
     Succeeded,
+    /// Succeeded, with a follow-up result to show beside it.
+    SucceededNoted(String),
     Failed(String),
     Cancelled,
 }
@@ -209,23 +211,20 @@ fn operation_stream(
                 progress_cancellation.cancel();
             }
         };
-        let direct = reviewed_install.as_ref().filter(|review| review.direct);
+        let mut removed_unused = 0;
+        let direct = reviewed_install
+            .as_ref()
+            .filter(|review| review.direct_plan.is_some());
         let result = match kind {
-            OpKind::Install if let Some(review) = direct => services::install_streaming_from(
-                &program,
-                Some(&review.remote),
-                &id.app_id,
-                scope,
-                &worker_cancellation,
-                &mut sink,
-            ),
-            OpKind::Update if direct.is_some() => services::update_streaming(
-                &program,
-                Some(&id.app_id),
-                scope,
-                &worker_cancellation,
-                &mut sink,
-            ),
+            OpKind::Install | OpKind::Update if let Some(review) = direct => {
+                services::direct_review::deploy(
+                    &program,
+                    review,
+                    scope,
+                    &worker_cancellation,
+                    &mut sink,
+                )
+            }
             OpKind::Install if reviewed_install.is_some() => services::install_review::install(
                 reviewed_install.as_ref().expect("reviewed install"),
                 &worker_cancellation,
@@ -258,10 +257,19 @@ fn operation_stream(
                 scope,
                 &worker_cancellation,
                 &mut sink,
-            ),
+            )
+            .map(|()| {
+                removed_unused =
+                    services::remove_unused_user_refs(&program, scope, &worker_cancellation);
+            }),
         };
         drop(sink);
         let terminal = match result {
+            Ok(()) if removed_unused > 0 => OperationTerminal::SucceededNoted(crate::i18n::format(
+                crate::i18n::localizer(),
+                "Unused runtimes removed: {count}",
+                &[("count", &(removed_unused as u64))],
+            )),
             Ok(()) => OperationTerminal::Succeeded,
             Err(_) if worker_cancellation.is_cancelled_for_bridge() => OperationTerminal::Cancelled,
             Err(error) => OperationTerminal::Failed(error),

@@ -75,7 +75,8 @@ pub(crate) fn describe_socket(value: &str) -> PermissionItem {
             "Only used where there is no Wayland.",
             false,
         ),
-        "pulseaudio" => item("volume-2", "Sound", "Play and record audio.", false),
+        // Direct PulseAudio access records the microphone without a portal prompt.
+        "pulseaudio" => item("volume-2", "Sound", "Play and record audio.", true),
         "pcsc" => item(
             "credit-card",
             "Smart cards",
@@ -234,6 +235,40 @@ fn runs_host_commands(name: &str) -> bool {
     HOST_COMMAND_SERVICES
         .iter()
         .any(|service| name == *service || name.starts_with(&format!("{service}.")))
+}
+
+/// One D-Bus name an app may talk to or own, as its own row.
+pub(crate) fn describe_bus_name(name: &str, policy: &str, system: bool) -> PermissionItem {
+    let line = match policy {
+        "own" => format!("{name} ({})", crate::i18n::label("provides it")),
+        _ => name.to_owned(),
+    };
+    if !system && policy != "see" && runs_host_commands(name) {
+        let detail =
+            crate::i18n::label("Start any program on this computer without the sandbox's limits.");
+        return raw(
+            "terminal",
+            crate::i18n::label("Programs outside the sandbox").to_owned(),
+            format!("{detail}\n{line}"),
+            true,
+        );
+    }
+    let detail = if system {
+        crate::i18n::label("System services")
+    } else {
+        crate::i18n::label("Desktop services")
+    };
+    raw(
+        "message-square",
+        line,
+        detail.to_owned(),
+        system || name.contains('*'),
+    )
+}
+
+/// One environment variable the app's metadata sets.
+pub(crate) fn describe_environment(name: &str, value: &str) -> PermissionItem {
+    raw("layers", format!("{name}={value}"), String::new(), false)
 }
 
 // D-Bus names an app may reach: a row per bus, with services that run
@@ -473,6 +508,10 @@ mod tests {
             let p = perms(|p| p.devices = strings(&[device]));
             assert_eq!(broad_flags(&p), [true], "{device}");
         }
+        for socket in ["pulseaudio", "x11", "session-bus", "system-bus", "ssh-auth"] {
+            let p = perms(|p| p.sockets = strings(&[socket]));
+            assert_eq!(broad_flags(&p), [true], "{socket}");
+        }
         for policy in [
             "org.freedesktop.Flatpak = talk",
             "org.freedesktop.systemd1 = talk",
@@ -488,7 +527,7 @@ mod tests {
         let p = perms(|p| {
             p.filesystems = strings(&["xdg-download", "xdg-run/pipewire-0", "xdg-datafoo"]);
             p.devices = strings(&["dri"]);
-            p.sockets = strings(&["wayland", "pulseaudio"]);
+            p.sockets = strings(&["wayland", "cups"]);
             // The sandboxed portal, unlike the Flatpak service itself, keeps spawned programs inside.
             p.session_bus = strings(&[
                 "org.freedesktop.portal.Flatpak = talk",

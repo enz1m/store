@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+pub(crate) mod direct_review;
 pub(crate) mod flatpak_failure;
 pub(crate) mod install_review;
 mod local_icons;

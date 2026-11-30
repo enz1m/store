@@ -7,11 +7,47 @@ use serde_json::{Value, json};
 
 const SCOPE: &str = "store-install-consent";
 
+/// The heading a reviewed permission is listed under.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum ReviewGroup {
+    Network,
+    DisplayAndSound,
+    Devices,
+    Files,
+    Features,
+    Services,
+    Environment,
+}
+
+impl ReviewGroup {
+    pub(crate) fn title(self) -> &'static str {
+        crate::i18n::label(match self {
+            Self::Network => "Network",
+            Self::DisplayAndSound => "Display and sound",
+            Self::Devices => "Devices",
+            Self::Files => "Files",
+            Self::Features => "Features",
+            Self::Services => "Services",
+            Self::Environment => "Environment variables",
+        })
+    }
+}
+
+/// One declared permission in a review, described and optionally blockable.
 #[derive(Clone, Debug)]
 pub(crate) struct Restriction {
-    pub label: String,
+    pub group: ReviewGroup,
+    pub icon: &'static str,
+    pub title: String,
+    pub detail: String,
+    /// Access that reaches beyond the app's own files and windows.
+    pub broad: bool,
+    /// An update requests this access and the installed version did not.
+    pub added: bool,
     pub category: String,
     pub value: String,
+    /// A user override can remove this access.
+    pub blockable: bool,
     pub blocked: bool,
 }
 
@@ -33,6 +69,9 @@ pub(crate) struct Consent {
     pub details: bool,
     /// Updating an app that is installed only system-wide.
     pub system: bool,
+    /// No permission service: the review reads repository metadata and the
+    /// restrictions become a user override written by Store.
+    pub direct: bool,
 }
 
 impl Store {
@@ -103,21 +142,22 @@ impl Store {
                 services::install_review::RefTarget::recorded(&removed.branch, &removed.arch)
             })
             .unwrap_or_default();
-        // Without the permission service (any desktop but enzimOS) there is no
-        // review to wait for: Flatpak installs or updates the app directly.
-        if !self.permission_service {
-            self.confirmed_install = Some(services::install_review::ReviewedInstall {
-                app_id: app_id.clone(),
-                update: kind == OpKind::Update,
-                remote,
-                target,
-                token: String::new(),
-                changes: Vec::new(),
-                system,
-                direct: true,
+        // Without the permission service (any desktop but enzimOS) Store reads
+        // the repository metadata itself and installs through Flatpak.
+        let direct = !self.permission_service;
+        let gpg_verify = self
+            .remotes
+            .iter()
+            .find(|candidate| {
+                candidate.name == remote
+                    && services::InstallScope::from_remote_options(&candidate.options) == wanted
+            })
+            .is_none_or(|candidate| {
+                !candidate
+                    .options
+                    .split(',')
+                    .any(|option| option.trim() == "no-gpg-verify")
             });
-            return self.start_operation(app_id, name, kind);
-        }
         let Some(generation) = self.install_review_generation.checked_add(1) else {
             return Task::none();
         };
@@ -151,20 +191,34 @@ impl Store {
             restrictions: Vec::new(),
             details: false,
             system,
+            direct,
         });
         let read = flatpak::owned_read_task(
             self.detail_owner.dispatcher(),
             generation,
             cancellation,
             move |token| {
-                services::install_review::prepare(
-                    &app_id,
-                    &remote,
-                    &target,
-                    kind == OpKind::Update,
-                    system,
-                    &token,
-                )
+                if direct {
+                    services::direct_review::prepare(
+                        &services::direct_review::DirectReviewRequest {
+                            app_id: &app_id,
+                            remote: &remote,
+                            update: kind == OpKind::Update,
+                            system,
+                            gpg_verify,
+                        },
+                        &token,
+                    )
+                } else {
+                    services::install_review::prepare(
+                        &app_id,
+                        &remote,
+                        &target,
+                        kind == OpKind::Update,
+                        system,
+                        &token,
+                    )
+                }
             },
             move |result| Message::InstallReviewLoaded(generation, result),
             move |terminal| {
@@ -195,9 +249,12 @@ impl Store {
         };
         match result {
             Ok(plan) => {
-                if let Err(error) =
+                let valid = if consent.direct {
+                    services::direct_review::validate_plan(&plan, &consent.app_id, &consent.remote)
+                } else {
                     services::install_review::validate_plan(&plan, &consent.app_id, &consent.remote)
-                {
+                };
+                if let Err(error) = valid {
                     consent.error = Some(error);
                     return Task::none();
                 }
@@ -298,11 +355,11 @@ impl Store {
         let plan = consent.plan.expect("checked resolved plan");
         let close = consent.focus.close_for_host::<Message>().into_task();
         self.confirmed_install = Some(services::install_review::ReviewedInstall {
-            app_id: consent.app_id.clone(), update: consent.kind == OpKind::Update, remote: consent.remote, target: consent.target, token: plan["review_token"].as_str().expect("validated token").into(),
-            changes: consent.restrictions.into_iter().filter(|restriction| restriction.blocked)
+            app_id: consent.app_id.clone(), update: consent.kind == OpKind::Update, remote: consent.remote, target: consent.target, token: plan["review_token"].as_str().unwrap_or_default().into(),
+            changes: consent.restrictions.into_iter().filter(|restriction| restriction.blocked && restriction.blockable)
                 .map(|restriction| json!({"category":restriction.category,"value":restriction.value,"allow":false})).collect(),
             system: consent.system,
-            direct: false,
+            direct_plan: consent.direct.then_some(plan),
         });
         Task::batch([
             close,
@@ -329,10 +386,13 @@ fn adds_access(plan: &Value) -> bool {
             .is_none_or(|additions| !additions.is_empty())
 }
 
-/// Whether a reviewed plan may proceed without the person confirming it: it is
-/// signed throughout and, for an update, requests no new access.
+/// Whether a reviewed plan may proceed without the person confirming it: an
+/// update that requests no new access, from a signed source when the
+/// permission service resolved it. Every install waits for confirmation.
 pub(crate) fn confirms_without_review(plan: &Value) -> bool {
-    signatures_verified(plan) && (plan["action"] != "update" || !adds_access(plan))
+    plan["action"] == "update"
+        && !adds_access(plan)
+        && (plan["direct"] == true || signatures_verified(plan))
 }
 
 /// A pinned reinstall's review must resolve the app on the recorded branch and arch.
@@ -362,133 +422,242 @@ fn resolves_target(
         })
 }
 
-fn restrictions(plan: &Value, app_id: &str) -> Vec<Restriction> {
-    let mut rows = Vec::new();
-    let Some(operations) = plan["operations"].as_array() else {
-        return rows;
-    };
-    let Some(operation) = operations.iter().find(|op| {
+fn app_operation<'a>(plan: &'a Value, app_id: &str) -> Option<&'a Value> {
+    plan["operations"].as_array()?.iter().find(|op| {
         op["ref"]
             .as_str()
             .is_some_and(|r| r.starts_with(&format!("app/{app_id}/")))
-    }) else {
-        return rows;
+    })
+}
+
+/// `(category, value)` pairs an update adds, in restriction categories.
+fn added_entries(plan: &Value) -> std::collections::BTreeSet<(String, String)> {
+    let mut added = std::collections::BTreeSet::new();
+    for change in plan["permission_additions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        let (Some(group), Some(key)) = (change["group"].as_str(), change["key"].as_str()) else {
+            continue;
+        };
+        let category = match group {
+            "Context" => {
+                for entry in change["requested"].as_str().unwrap_or("").split(';') {
+                    if !entry.is_empty() && !entry.starts_with("Removed restriction") {
+                        added.insert((key.to_owned(), entry.to_owned()));
+                    }
+                }
+                continue;
+            }
+            "Session Bus Policy" => "session_bus",
+            "System Bus Policy" => "system_bus",
+            "Environment" => "environment",
+            _ => continue,
+        };
+        added.insert((category.to_owned(), key.to_owned()));
+    }
+    added
+}
+
+/// Whether a declared `[Context]` value has a matching user-override restriction.
+fn blockable(category: &str, value: &str) -> bool {
+    match category {
+        "shared" => matches!(value, "network" | "ipc"),
+        "sockets" => matches!(
+            value,
+            "x11"
+                | "fallback-x11"
+                | "wayland"
+                | "pulseaudio"
+                | "session-bus"
+                | "system-bus"
+                | "ssh-auth"
+                | "pcsc"
+                | "cups"
+                | "gpg-agent"
+        ),
+        "devices" => matches!(value, "all" | "dri" | "kvm" | "shm" | "input" | "usb"),
+        "features" => matches!(
+            value,
+            "devel" | "multiarch" | "bluetooth" | "canbus" | "per-app-dev-shm"
+        ),
+        "filesystems" => {
+            !value.starts_with('-')
+                && (!value.contains(':')
+                    || value.ends_with(":ro")
+                    || value.ends_with(":rw")
+                    || value.ends_with(":create"))
+        }
+        _ => false,
+    }
+}
+
+const REVIEW_ROW_LIMIT: usize = 64;
+
+/// The app's declared access as review rows, grouped, with broad access first
+/// within each group.
+pub(crate) fn restrictions(plan: &Value, app_id: &str) -> Vec<Restriction> {
+    use crate::ui::detail::{
+        PermissionItem, describe_bus_name, describe_device, describe_environment, describe_feature,
+        describe_filesystem, describe_shared, describe_socket,
     };
-    let context = operation["metadata"]["Context"]
-        .as_object()
-        .cloned()
-        .unwrap_or_default();
-    // Edits are deliberate extra restrictions, not a fabricated effective
-    // context. Full unknown context and inherited policy stay visible below.
-    for (category, values) in &context {
-        let Some(values) = values.as_str() else {
+    let Some(operation) = app_operation(plan, app_id) else {
+        return Vec::new();
+    };
+    let added = added_entries(plan);
+    let metadata = &operation["metadata"];
+    let mut rows = Vec::new();
+    let mut push = |group: ReviewGroup,
+                    item: PermissionItem,
+                    category: &str,
+                    value: String,
+                    added: bool,
+                    blockable: bool| {
+        rows.push(Restriction {
+            group,
+            icon: item.icon,
+            title: item.title,
+            detail: item.detail,
+            broad: item.broad,
+            added,
+            category: category.to_owned(),
+            value,
+            blockable,
+            blocked: false,
+        });
+    };
+    for category in ["shared", "sockets", "devices", "filesystems", "features"] {
+        let Some(values) = metadata["Context"][category].as_str() else {
             continue;
         };
         for value in values
             .split(';')
             .filter(|value| !value.is_empty() && !value.starts_with('!'))
         {
-            if value.contains('\\') {
-                continue;
-            } // GLib escaping stays in the raw review.
-            let supported = match category.as_str() {
-                "shared" => matches!(value, "network" | "ipc"),
-                "sockets" => matches!(
-                    value,
-                    "x11"
-                        | "fallback-x11"
-                        | "wayland"
-                        | "pulseaudio"
-                        | "session-bus"
-                        | "system-bus"
-                        | "ssh-auth"
-                        | "pcsc"
-                        | "cups"
-                        | "gpg-agent"
-                ),
-                "devices" => matches!(value, "all" | "dri" | "kvm" | "shm" | "input" | "usb"),
-                "features" => matches!(
-                    value,
-                    "devel" | "multiarch" | "bluetooth" | "canbus" | "per-app-dev-shm"
-                ),
-                "filesystems" => {
-                    !value.starts_with('-')
-                        && (!value.contains(':')
-                            || value.ends_with(":ro")
-                            || value.ends_with(":rw")
-                            || value.ends_with(":create"))
-                }
-                _ => false,
+            let (group, item) = match category {
+                "shared" if value == "network" => (ReviewGroup::Network, describe_shared(value)),
+                "shared" => (ReviewGroup::DisplayAndSound, describe_shared(value)),
+                "sockets" => (ReviewGroup::DisplayAndSound, describe_socket(value)),
+                "devices" => (ReviewGroup::Devices, describe_device(value)),
+                "filesystems" => (ReviewGroup::Files, describe_filesystem(value)),
+                _ => (ReviewGroup::Features, describe_feature(value)),
             };
-            if supported && rows.len() < 64 {
-                // nofilesystem revokes a path, not its declared grant mode.
-                let edit_value = if category == "filesystems" {
-                    value
-                        .strip_suffix(":ro")
-                        .or_else(|| value.strip_suffix(":rw"))
-                        .or_else(|| value.strip_suffix(":create"))
-                        .unwrap_or(value)
-                } else {
-                    value
-                };
-                rows.push(Restriction {
-                    label: permission_label(category, value),
-                    category: category.clone(),
-                    value: edit_value.into(),
-                    blocked: false,
-                });
-            }
+            // nofilesystem revokes a path, not its declared grant mode; GLib
+            // escaping stays read-only in the raw review.
+            let edit_value = if category == "filesystems" {
+                value
+                    .strip_suffix(":ro")
+                    .or_else(|| value.strip_suffix(":rw"))
+                    .or_else(|| value.strip_suffix(":create"))
+                    .unwrap_or(value)
+            } else {
+                value
+            };
+            push(
+                group,
+                item,
+                category,
+                edit_value.to_owned(),
+                added.contains(&(category.to_owned(), value.to_owned())),
+                !value.contains('\\') && blockable(category, value),
+            );
         }
     }
-    for (group, category) in [
-        ("Session Bus Policy", "session_bus"),
-        ("System Bus Policy", "system_bus"),
+    for (group, category, system) in [
+        ("Session Bus Policy", "session_bus", false),
+        ("System Bus Policy", "system_bus", true),
     ] {
-        if let Some(policy) = operation["metadata"][group].as_object() {
-            for (name, access) in policy {
-                if rows.len() < 64 && matches!(access.as_str(), Some("talk" | "own")) {
-                    rows.push(Restriction {
-                        label: crate::i18n::format(
-                            crate::i18n::localizer(),
-                            "Block {category}: {name}",
-                            &[("category", &(category)), ("name", &(name))],
-                        ),
-                        category: category.into(),
-                        value: format!("{name}={}", access.as_str().unwrap()),
-                        blocked: false,
-                    });
-                }
-            }
+        for (name, access) in metadata[group].as_object().into_iter().flatten() {
+            let Some(access) = access
+                .as_str()
+                .filter(|access| matches!(*access, "talk" | "own"))
+            else {
+                continue;
+            };
+            push(
+                ReviewGroup::Services,
+                describe_bus_name(name, access, system),
+                category,
+                format!("{name}={access}"),
+                added.contains(&(category.to_owned(), name.clone())),
+                true,
+            );
         }
     }
+    for (name, value) in metadata["Environment"].as_object().into_iter().flatten() {
+        let Some(value) = value.as_str() else {
+            continue;
+        };
+        push(
+            ReviewGroup::Environment,
+            describe_environment(name, value),
+            "environment",
+            name.clone(),
+            added.contains(&("environment".to_owned(), name.clone())),
+            !name.is_empty() && !name.contains(['=', '\\']),
+        );
+    }
+    rows.sort_by_key(|row| (row.group, !row.broad));
+    rows.truncate(REVIEW_ROW_LIMIT);
     rows
 }
 
-fn permission_label(category: &str, value: &str) -> String {
-    let description = match (category, value) {
-        ("shared", "network") => "network access",
-        ("shared", "ipc") => "shared process communication",
-        ("sockets", "wayland") => crate::i18n::label("Wayland display"),
-        ("sockets", "x11" | "fallback-x11") => "X11 display access",
-        ("sockets", "pulseaudio") => "direct audio access",
-        ("sockets", "session-bus") => "unrestricted session bus",
-        ("sockets", "system-bus") => "unrestricted system bus",
-        ("sockets", "ssh-auth") => "SSH authentication agent",
-        ("devices", "all") => "all device access",
-        ("devices", "dri") => "graphics acceleration",
-        _ => {
-            return crate::i18n::format(
-                crate::i18n::localizer(),
-                "Block {category}: {value}",
-                &[("category", &(category)), ("value", &(value))],
-            );
+/// Whether a review row describes this added `(category, entry)`.
+fn describes_addition(row: &Restriction, category: &str, entry: &str) -> bool {
+    row.added
+        && row.category == category
+        && match category {
+            "session_bus" | "system_bus" => row.value.split('=').next() == Some(entry),
+            "filesystems" => {
+                row.value == entry
+                    || entry
+                        .rsplit_once(':')
+                        .is_some_and(|(path, _)| row.value == path)
+            }
+            _ => row.value == entry,
         }
-    };
-    crate::i18n::format(
-        crate::i18n::localizer(),
-        "Block {description}",
-        &[("description", &(description))],
-    )
+}
+
+/// Additions an update requests that no review row describes, as plain lines.
+fn undescribed_additions(plan: &Value, rows: &[Restriction]) -> Vec<String> {
+    plan["permission_additions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|change| {
+            let key = change["key"].as_str().unwrap_or("");
+            let requested = change["requested"].as_str().unwrap_or("");
+            match change["group"].as_str() {
+                Some("Context") => requested.split(';').any(|entry| {
+                    !entry.is_empty() && !rows.iter().any(|row| describes_addition(row, key, entry))
+                }),
+                Some(group @ ("Session Bus Policy" | "System Bus Policy" | "Environment")) => {
+                    let category = match group {
+                        "Session Bus Policy" => "session_bus",
+                        "System Bus Policy" => "system_bus",
+                        _ => "environment",
+                    };
+                    !rows
+                        .iter()
+                        .any(|row| describes_addition(row, category, key))
+                }
+                _ => true,
+            }
+        })
+        .map(|change| {
+            format!(
+                "{} · {}: {}",
+                change["group"]
+                    .as_str()
+                    .unwrap_or(crate::i18n::label("Policy")),
+                change["key"].as_str().unwrap_or(""),
+                change["requested"]
+                    .as_str()
+                    .unwrap_or(crate::i18n::label("Removed policy restriction"))
+            )
+        })
+        .collect()
 }
 
 /// The consent dialog's heading: a question naming the action and the app.
@@ -518,7 +687,8 @@ pub(crate) fn package_count_label(count: usize) -> String {
 
 /// Explains the restriction switches once, above them, instead of repeating
 /// the same subtitle under every row.
-pub(crate) const RESTRICTIONS_EXPLAINER: &str = "Turn a switch on to block that access. Features that need it may stop working; everything else keeps your current policy.";
+pub(crate) const RESTRICTIONS_EXPLAINER: &str =
+    "Turn a switch off to block that access. Features that need it may stop working.";
 
 pub(crate) fn present<'a>(
     store: &'a Store,
@@ -577,28 +747,37 @@ pub(crate) fn present<'a>(
             );
         }
 
+        let broad: Vec<&str> = consent
+            .restrictions
+            .iter()
+            .filter(|row| row.broad && (!update || row.added))
+            .map(|row| row.title.as_str())
+            .collect();
+        if !broad.is_empty() {
+            body = body.push(
+                enz_banner(crate::i18n::label("Broad access requested"))
+                    .body(crate::i18n::format(
+                        crate::i18n::localizer(),
+                        "This can reach beyond the app's sandbox: {list}.",
+                        &[("list", &broad.join(", "))],
+                    ))
+                    .tone(BannerTone::Warning)
+                    .dismissible(false)
+                    .into_element(),
+            );
+        }
+
         if update && adds_access(plan) {
             let mut changes = column![
                 chrome::section_label(crate::i18n::label("New access in this update")),
                 muted(crate::i18n::label("This update changes requested access. Your existing restrictions remain in place.").to_owned()),
             ]
             .spacing(SpaceToken::Xs.px());
-            if let Some(additions) = plan["permission_additions"].as_array() {
-                for change in additions {
-                    changes = changes.push(
-                        enz_text(format!(
-                            "{} · {}: {}",
-                            change["group"]
-                                .as_str()
-                                .unwrap_or(crate::i18n::label("Policy")),
-                            change["key"].as_str().unwrap_or(""),
-                            change["requested"]
-                                .as_str()
-                                .unwrap_or(crate::i18n::label("Removed policy restriction"))
-                        ))
-                        .size(TextSize::Footnote),
-                    );
-                }
+            for row in consent.restrictions.iter().filter(|row| row.added) {
+                changes = changes.push(review_row_summary(row));
+            }
+            for line in undescribed_additions(plan, &consent.restrictions) {
+                changes = changes.push(enz_text(line).size(TextSize::Footnote));
             }
             body = body.push(changes);
         }
@@ -622,16 +801,38 @@ pub(crate) fn present<'a>(
         if !consent.restrictions.is_empty() {
             let mut access = column![
                 chrome::section_label(crate::i18n::label("Requested access")),
-                muted(RESTRICTIONS_EXPLAINER.to_owned()),
+                muted(crate::i18n::label(RESTRICTIONS_EXPLAINER).to_owned()),
             ]
-            .spacing(SpaceToken::Xs.px());
-            for (index, restriction) in consent.restrictions.iter().enumerate() {
+            .spacing(SpaceToken::Sm.px());
+            let mut index = 0;
+            while index < consent.restrictions.len() {
+                let group = consent.restrictions[index].group;
+                let mut list = column![].width(Length::Fill);
+                let mut first = true;
+                while let Some(row) = consent
+                    .restrictions
+                    .get(index)
+                    .filter(|row| row.group == group)
+                {
+                    if !first {
+                        list = list.push(chrome::hairline());
+                    }
+                    first = false;
+                    list = list.push(review_row(index, row));
+                    index += 1;
+                }
                 access = access.push(
-                    enzui_widgets::preferences_row::enz_preferences_row(restriction.label.as_str())
-                        .switch(restriction.blocked, move |blocked| {
-                            Message::InstallConsentBlock(index, blocked)
-                        })
-                        .into_element(),
+                    column![
+                        chrome::section_label(group.title()),
+                        enzui_widgets::surface::enz_surface(list)
+                            .tone(enzui_widgets::surface::SurfaceTone::SurfaceAlt)
+                            .border_style(enzui_widgets::surface::BorderStyle::Thin)
+                            .border_width(1.0)
+                            .radius(10.0)
+                            .fill_width()
+                            .into_element(),
+                    ]
+                    .spacing(SpaceToken::Xs.px()),
                 );
             }
             body = body.push(access);
@@ -736,6 +937,80 @@ pub(crate) fn present<'a>(
         .into_element()
 }
 
+fn review_icon<'a>(row: &Restriction) -> Element<'a, Message> {
+    let broad = row.broad;
+    enzui_widgets::icon::enz_icon(row.icon)
+        .size(18.0)
+        .tint_resolved(move |theme| {
+            let palette = crate::theme::palette(theme);
+            if broad {
+                palette.warning
+            } else {
+                palette.text_muted
+            }
+        })
+        .into_element()
+}
+
+// One added permission in the update summary: its icon and name.
+fn review_row_summary<'a>(row: &Restriction) -> Element<'a, Message> {
+    use enzui_theme::spacing::SpaceToken;
+    use enzui_widgets::enz_text::{TextSize, enz_text};
+    iced::widget::row![
+        review_icon(row),
+        enz_text(row.title.clone()).size(TextSize::Footnote)
+    ]
+    .spacing(SpaceToken::Sm.px())
+    .align_y(iced::Alignment::Center)
+    .into()
+}
+
+// A requested permission: icon, name, what it allows, whether it is new, and
+// a switch that is on while the access stays allowed.
+fn review_row<'a>(index: usize, row: &Restriction) -> Element<'a, Message> {
+    use enzui_theme::spacing::SpaceToken;
+    use enzui_widgets::badge::{BadgeTone, enz_badge};
+    use enzui_widgets::enz_text::{TextSize, TextTone, enz_text};
+    use iced::widget::{column, container, row};
+    let mut text = column![
+        enz_text(row.title.clone())
+            .size(TextSize::Body)
+            .color_resolved(|theme| crate::theme::palette(theme).text)
+    ]
+    .spacing(2.0)
+    .width(Length::Fill);
+    if !row.detail.is_empty() {
+        text = text.push(
+            enz_text(row.detail.clone())
+                .size(TextSize::Footnote)
+                .tone(TextTone::Muted),
+        );
+    }
+    if row.added {
+        text = text.push(
+            enz_badge(crate::i18n::label("New in this update"))
+                .tone(BadgeTone::Warning)
+                .into_element(),
+        );
+    }
+    let mut line = row![
+        container(review_icon(row)).padding(iced::Padding::new(0.0).top(1.0)),
+        text
+    ]
+    .spacing(SpaceToken::Md.px())
+    .align_y(iced::Alignment::Center)
+    .padding([SpaceToken::Sm.px(), SpaceToken::Md.px()]);
+    if row.blockable {
+        line = line.push(
+            enzui_widgets::switch::switch(!row.blocked, move |allowed| {
+                Message::InstallConsentBlock(index, !allowed)
+            })
+            .label(row.title.clone()),
+        );
+    }
+    line.into()
+}
+
 fn source_disclosure(label: &str, url: &str) -> String {
     format!("{label}: {}", services::redact_url_credentials(url))
 }
@@ -808,17 +1083,18 @@ mod tests {
     }
 
     #[test]
-    fn without_the_permission_service_updates_start_at_once_without_a_review() {
+    fn without_the_permission_service_updates_without_new_access_start_after_the_metadata_check() {
         let mut store = update_store();
         store.permission_service = false;
         let _ = store.update(Message::UpdateAllRequested);
-        // No review dialog: the first update runs straight away, directly,
-        // and the second waits its turn.
+        let consent = store.install_consent.as_ref().expect("metadata check");
+        assert!(consent.direct);
+        assert!(store.operations.is_empty());
+        let generation = consent.generation;
+        let mut plan = update_plan(consent, false);
+        plan["direct"] = json!(true);
+        let _ = store.install_review_loaded(generation, Ok(plan));
         assert!(store.install_consent.is_none());
-        assert!(
-            store.confirmed_install.is_none(),
-            "the direct plan was used"
-        );
         let running: Vec<_> = store
             .operations
             .iter()
@@ -827,6 +1103,77 @@ mod tests {
             .collect();
         assert_eq!(running, ["org.test.First"]);
         assert_eq!(store.pending_update_reviews.len(), 1);
+    }
+
+    #[test]
+    fn without_the_permission_service_an_update_adding_access_waits_with_it_highlighted() {
+        let mut store = update_store();
+        store.permission_service = false;
+        let _ = store.update(Message::UpdateAllRequested);
+        let consent = store.install_consent.as_ref().unwrap();
+        let generation = consent.generation;
+        let mut plan = update_plan(consent, true);
+        plan["direct"] = json!(true);
+        plan["operations"][0]["metadata"]["Context"]["sockets"] = json!("wayland;pulseaudio;");
+        plan["permission_additions"] = json!([{"group":"Context","key":"sockets","previous":"wayland;","requested":"pulseaudio"}]);
+        let _ = store.install_review_loaded(generation, Ok(plan));
+        let consent = store.install_consent.as_ref().expect("review stays open");
+        let added: Vec<_> = consent
+            .restrictions
+            .iter()
+            .filter(|row| row.added)
+            .map(|row| (row.value.as_str(), row.broad))
+            .collect();
+        assert_eq!(added, [("pulseaudio", true)]);
+        assert!(store.operations.is_empty());
+        let _ = store.update(Message::InstallConsentCancel);
+        assert!(store.operations.is_empty());
+        assert!(store.confirmed_install.is_none());
+    }
+
+    #[test]
+    fn without_the_permission_service_an_install_shows_the_review_and_cancel_installs_nothing() {
+        let mut store = store();
+        store.permission_service = false;
+        let _ = store.update(Message::InstallRequested(
+            "org.test.Consent".into(),
+            "Consent".into(),
+        ));
+        let consent = store.install_consent.as_ref().expect("review opens");
+        assert!(consent.direct);
+        let generation = consent.generation;
+        let plan = json!({"direct":true,"action":"install","remote":{"name":consent.remote,"gpg_verify":true},
+            "operations":[{"type":"install","ref":"app/org.test.Consent/x86_64/stable",
+                "metadata":{"Context":{"filesystems":"home;","devices":"all;","shared":"network;"}}}]});
+        let _ = store.install_review_loaded(generation, Ok(plan.clone()));
+        let consent = store
+            .install_consent
+            .as_ref()
+            .expect("waits for confirmation");
+        assert!(consent.restrictions.iter().all(|row| row.broad));
+        assert!(store.operations.is_empty());
+        let _ = store.update(Message::InstallConsentCancel);
+        assert!(store.install_consent.is_none());
+        assert!(store.operations.is_empty());
+        assert!(store.confirmed_install.is_none());
+
+        let _ = store.update(Message::InstallRequested(
+            "org.test.Consent".into(),
+            "Consent".into(),
+        ));
+        let generation = store.install_consent.as_ref().unwrap().generation;
+        let _ = store.install_review_loaded(generation, Ok(plan));
+        let home = store
+            .install_consent
+            .as_ref()
+            .unwrap()
+            .restrictions
+            .iter()
+            .position(|row| row.value == "home")
+            .unwrap();
+        let _ = store.update(Message::InstallConsentBlock(home, true));
+        let _ = store.update(Message::InstallConsentConfirm);
+        assert_eq!(store.operations.len(), 1);
     }
 
     #[test]
@@ -911,25 +1258,28 @@ mod tests {
     }
 
     #[test]
-    fn only_signed_plans_without_new_access_skip_confirmation() {
+    fn only_updates_without_new_access_skip_confirmation() {
         let install = json!({"remote":{"gpg_verify":true},"operations":[
             {"remote_identity":{"gpg_verify":true}},{"remote_identity":{"gpg_verify":true}}]});
-        assert!(confirms_without_review(&install));
-        for (pointer, value) in [
-            ("/remote/gpg_verify", json!(false)),
-            ("/operations/1/remote_identity/gpg_verify", json!(false)),
-            ("/operations/0/remote_identity", json!({})),
-        ] {
-            let mut unsigned = install.clone();
-            *unsigned.pointer_mut(pointer).unwrap() = value;
-            assert!(!confirms_without_review(&unsigned), "{pointer}");
-        }
+        assert!(!confirms_without_review(&install), "a signed install");
+        let mut direct_install = install.clone();
+        direct_install["direct"] = json!(true);
+        assert!(!confirms_without_review(&direct_install));
 
         let mut update = install.clone();
         update["action"] = json!("update");
         update["requires_consent"] = json!(false);
         update["permission_additions"] = json!([]);
         assert!(confirms_without_review(&update));
+        for (pointer, value) in [
+            ("/remote/gpg_verify", json!(false)),
+            ("/operations/1/remote_identity/gpg_verify", json!(false)),
+            ("/operations/0/remote_identity", json!({})),
+        ] {
+            let mut unsigned = update.clone();
+            *unsigned.pointer_mut(pointer).unwrap() = value;
+            assert!(!confirms_without_review(&unsigned), "{pointer}");
+        }
         for (field, value) in [
             ("requires_consent", json!(true)),
             ("requires_consent", Value::Null),
@@ -942,6 +1292,77 @@ mod tests {
             added[field] = value;
             assert!(!confirms_without_review(&added), "{field}");
         }
+    }
+
+    #[test]
+    fn review_rows_group_and_flag_broad_access() {
+        let plan = json!({"operations":[{"ref":"app/org.test.App/x86_64/stable","metadata":{
+            "Context":{"shared":"network;ipc;","sockets":"wayland;x11;pulseaudio;","devices":"all;dri;",
+                "filesystems":"home:ro;xdg-download;!host;","features":"devel;"},
+            "Session Bus Policy":{"org.freedesktop.Flatpak":"talk","org.test.Quiet":"see","org.test.Own":"own"},
+            "System Bus Policy":{"org.test.System":"talk"},
+            "Environment":{"GTK_THEME":"Adwaita"}}}]});
+        let rows = restrictions(&plan, "org.test.App");
+        let summary: Vec<_> = rows
+            .iter()
+            .map(|row| {
+                (
+                    row.group,
+                    row.category.as_str(),
+                    row.value.as_str(),
+                    row.broad,
+                )
+            })
+            .collect();
+        use ReviewGroup::*;
+        assert_eq!(
+            summary,
+            [
+                (Network, "shared", "network", true),
+                (DisplayAndSound, "sockets", "x11", true),
+                (DisplayAndSound, "sockets", "pulseaudio", true),
+                (DisplayAndSound, "shared", "ipc", false),
+                (DisplayAndSound, "sockets", "wayland", false),
+                (Devices, "devices", "all", true),
+                (Devices, "devices", "dri", false),
+                (Files, "filesystems", "home", true),
+                (Files, "filesystems", "xdg-download", false),
+                (Features, "features", "devel", true),
+                (
+                    Services,
+                    "session_bus",
+                    "org.freedesktop.Flatpak=talk",
+                    true
+                ),
+                (Services, "system_bus", "org.test.System=talk", true),
+                (Services, "session_bus", "org.test.Own=own", false),
+                (Environment, "environment", "GTK_THEME", false),
+            ]
+        );
+        assert!(rows.iter().all(|row| row.blockable && !row.added));
+    }
+
+    #[test]
+    fn update_review_marks_only_the_added_rows() {
+        let plan = json!({"operations":[{"ref":"app/org.test.App/x86_64/stable","metadata":{
+            "Context":{"sockets":"wayland;pulseaudio;","filesystems":"home;xdg-music:ro;"},
+            "Session Bus Policy":{"org.test.New":"talk"}}}],
+            "permission_additions":[
+                {"group":"Context","key":"sockets","requested":"pulseaudio"},
+                {"group":"Context","key":"filesystems","requested":"home"},
+                {"group":"Session Bus Policy","key":"org.test.New","requested":"talk"},
+                {"group":"Extension org.test.Ext","key":"directory","requested":"ext"}]});
+        let rows = restrictions(&plan, "org.test.App");
+        let added: Vec<_> = rows
+            .iter()
+            .filter(|row| row.added)
+            .map(|row| row.value.as_str())
+            .collect();
+        assert_eq!(added, ["pulseaudio", "home", "org.test.New=talk"]);
+        assert_eq!(
+            undescribed_additions(&plan, &rows),
+            ["Extension org.test.Ext · directory: ext"]
+        );
     }
 
     #[test]
@@ -969,7 +1390,7 @@ mod tests {
     }
 
     #[test]
-    fn a_signed_install_review_proceeds_at_once() {
+    fn a_signed_install_review_waits_and_cancel_installs_nothing() {
         let mut store = store();
         let _ = store.update(Message::InstallRequested(
             "org.test.Consent".into(),
@@ -979,7 +1400,50 @@ mod tests {
         let generation = consent.generation;
         let plan = signed_install_plan(consent);
         let _ = store.install_review_loaded(generation, Ok(plan));
+        assert!(
+            store
+                .install_consent
+                .as_ref()
+                .is_some_and(|c| c.plan.is_some() && c.restrictions.len() == 1)
+        );
+        assert!(store.operations.is_empty());
+        let _ = store.update(Message::InstallConsentCancel);
         assert!(store.install_consent.is_none());
+        assert!(store.operations.is_empty());
+        assert!(store.confirmed_install.is_none());
+    }
+
+    #[test]
+    fn a_confirmed_review_sends_only_the_switched_off_access() {
+        let mut store = store();
+        let _ = store.update(Message::InstallRequested(
+            "org.test.Consent".into(),
+            "Consent".into(),
+        ));
+        let consent = store.install_consent.as_ref().unwrap();
+        let generation = consent.generation;
+        let mut plan = signed_install_plan(consent);
+        plan["operations"][0]["metadata"]["Context"]["filesystems"] = json!("home;");
+        let _ = store.install_review_loaded(generation, Ok(plan));
+        let home = store
+            .install_consent
+            .as_ref()
+            .unwrap()
+            .restrictions
+            .iter()
+            .position(|row| row.category == "filesystems")
+            .unwrap();
+        let _ = store.update(Message::InstallConsentBlock(home, true));
+        let consent = store.install_consent.take().unwrap();
+        let blocked: Vec<_> = consent
+            .restrictions
+            .iter()
+            .filter(|row| row.blocked)
+            .map(|row| format!("{}:{}", row.category, row.value))
+            .collect();
+        assert_eq!(blocked, ["filesystems:home"]);
+        store.install_consent = Some(consent);
+        let _ = store.update(Message::InstallConsentConfirm);
         assert_eq!(store.operations.len(), 1);
     }
 

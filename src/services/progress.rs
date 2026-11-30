@@ -193,6 +193,65 @@ pub(crate) fn uninstall_streaming(
     run_flatpak_streaming(program, &args, app_id, cancellation, sink)
 }
 
+const UNUSED_CLEANUP_DEADLINE: Duration = Duration::from_secs(5 * 60);
+
+/// Refs in `after` that were in `before`'s list output and are gone, one ref per line.
+pub(crate) fn removed_refs(before: &str, after: &str) -> usize {
+    let remaining = after
+        .lines()
+        .map(str::trim)
+        .collect::<std::collections::BTreeSet<_>>();
+    before
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !remaining.contains(line))
+        .collect::<std::collections::BTreeSet<_>>()
+        .len()
+}
+
+fn list_refs(program: &Path, cancellation: &OperationCancellation) -> Option<String> {
+    let args = ["list", "--user", "--columns=ref"].map(str::to_owned);
+    let output = run_bounded_flatpak(
+        program,
+        &args,
+        ShortReadLimits::for_args(&args),
+        cancellation,
+    )
+    .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// Remove runtimes and extensions in the user installation that no installed
+/// app uses any more, like `flatpak uninstall --user --unused`, and return how
+/// many refs went. Pinned runtimes stay. A failed cleanup leaves the
+/// installation as it was and reports nothing removed.
+pub(crate) fn remove_unused_user_refs(
+    program: &Path,
+    scope: MutationScope,
+    cancellation: &OperationCancellation,
+) -> usize {
+    if scope != MutationScope::USER {
+        return 0;
+    }
+    let Some(before) = list_refs(program, cancellation) else {
+        return 0;
+    };
+    let args = ["uninstall", "--user", "--unused", "-y", "--noninteractive"].map(str::to_owned);
+    let limits = ShortReadLimits {
+        deadline: UNUSED_CLEANUP_DEADLINE,
+        ..ShortReadLimits::for_args(&args)
+    };
+    if !run_bounded_flatpak(program, &args, limits, cancellation)
+        .is_ok_and(|output| output.status.success())
+    {
+        return 0;
+    }
+    list_refs(program, cancellation).map_or(0, |after| removed_refs(&before, &after))
+}
+
 /// Upper bounds for a streaming mutation. Progress text is line-parsed and
 /// discarded, but the transport retains complete output up to these limits; the
 /// stderr bound is generous enough that a failing operation's diagnostic
@@ -216,7 +275,7 @@ fn progress_from_line(line: &[u8], key: &str) -> Option<ProgressUpdate> {
 // lines from streamed stdout chunks and publishing each into `sink` on the
 // calling thread. Diagnostic and progress retention stay bounded even when a
 // pipe or the iced consumer is much slower than the child.
-fn run_flatpak_streaming(
+pub(crate) fn run_flatpak_streaming(
     program: &Path,
     args: &[String],
     key: &str,

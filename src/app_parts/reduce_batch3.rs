@@ -162,6 +162,7 @@ impl Store {
     }
 
     pub(crate) fn batch3_refresh_requested(&mut self) -> Task<Message> {
+        self.discover_order.clear();
         self.loading_installed = true;
         self.loading_catalog = true;
 

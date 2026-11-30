@@ -358,9 +358,18 @@ impl Store {
                     return Task::none();
                 }
                 let app_id = id.app_id.clone();
-                let succeeded = matches!(&terminal, flatpak::OperationTerminal::Succeeded);
+                let succeeded = matches!(
+                    &terminal,
+                    flatpak::OperationTerminal::Succeeded
+                        | flatpak::OperationTerminal::SucceededNoted(_)
+                );
+                let note = match &terminal {
+                    flatpak::OperationTerminal::SucceededNoted(note) => Some(note.clone()),
+                    _ => None,
+                };
                 let error = match &terminal {
-                    flatpak::OperationTerminal::Succeeded => None,
+                    flatpak::OperationTerminal::Succeeded
+                    | flatpak::OperationTerminal::SucceededNoted(_) => None,
                     flatpak::OperationTerminal::Failed(error) => Some(error.clone()),
                     // Stopped on request: nothing went wrong, so no failure
                     // chip and no error notification; the row reads "Cancelled".
@@ -375,6 +384,9 @@ impl Store {
                     op.progress = 1.0;
                     op.message = match terminal {
                         flatpak::OperationTerminal::Succeeded => op.kind.past().to_owned(),
+                        flatpak::OperationTerminal::SucceededNoted(note) => {
+                            format!("{} · {note}", op.kind.past())
+                        }
                         flatpak::OperationTerminal::Failed(_) => "Failed".to_owned(),
                         flatpak::OperationTerminal::Cancelled => "Cancelled".to_owned(),
                     };
@@ -396,7 +408,7 @@ impl Store {
                         let now = self.activity_now_ms();
                         if let Some(mut row) = self.activity_center.get(key).cloned() {
                             row.label = format!("{} {name}", kind.past());
-                            row.detail = None;
+                            row.detail = note;
                             let _ = self.activity_center.publish(row, now);
                         }
                         let _ = self.activity_center.finish(

@@ -15,6 +15,7 @@ impl Store {
     pub(crate) fn localized_update(&mut self, message: Message) -> Task<Message> {
         enzui_core::crash_report::observe(&message);
         let task = self.update_routed(message);
+        self.settle_discover_order();
         self.sync_projection();
         self.sync_shell_activity();
         self.reconcile_failure_toasts();

@@ -51,7 +51,42 @@ impl Store {
         )
     }
 
+    /// The enzim Apps rows in the order Discover first showed them; rows that
+    /// appear later follow in their natural order.
     pub(crate) fn enzimos_home_entries(&self) -> Vec<&AppEntry> {
+        let mut entries = self.enzimos_home_entries_natural();
+        if !self.discover_order.is_empty() {
+            entries.sort_by_key(|entry| {
+                self.discover_order
+                    .iter()
+                    .position(|id| *id == entry.id)
+                    .unwrap_or(usize::MAX)
+            });
+        }
+        entries
+    }
+
+    // Leaving Discover (other than for an app's page) or refreshing releases the order.
+    pub(crate) fn settle_discover_order(&mut self) {
+        match self.route {
+            Route::Discover => {
+                let natural = self
+                    .enzimos_home_entries_natural()
+                    .into_iter()
+                    .map(|entry| entry.id.clone())
+                    .collect::<Vec<_>>();
+                for id in natural {
+                    if !self.discover_order.contains(&id) {
+                        self.discover_order.push(id);
+                    }
+                }
+            }
+            Route::Detail => {}
+            _ => self.discover_order.clear(),
+        }
+    }
+
+    fn enzimos_home_entries_natural(&self) -> Vec<&AppEntry> {
         // Keep the installed rows in place when the remote catalogue arrives.
         let mut seen = std::collections::HashSet::new();
         let mut entries: Vec<_> = self

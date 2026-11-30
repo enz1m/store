@@ -15,10 +15,8 @@ pub(crate) struct ReviewedInstall {
     pub changes: Vec<Value>,
     /// Update an app in the system-wide installation.
     pub system: bool,
-    /// No permission service on this system (any desktop but enzimOS):
-    /// Flatpak installs or updates the app itself, from `remote`, with the
-    /// access the app asks for. `token` and `changes` are empty.
-    pub direct: bool,
+    /// The reviewed Flatpak metadata and ref when using the CLI fallback.
+    pub direct_plan: Option<Value>,
 }
 
 /// The enzimOS permission worker that reviews and applies installs.

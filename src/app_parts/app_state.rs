@@ -9,6 +9,9 @@ pub(crate) struct Store {
     pub(crate) install_consent: Option<crate::install_consent::Consent>,
     pub(crate) install_review_generation: u64,
     pub(crate) confirmed_install: Option<services::install_review::ReviewedInstall>,
+    /// The enzim Apps rows' order while Discover stays open, so an install or
+    /// catalogue refresh cannot move rows under the pointer.
+    pub(crate) discover_order: Vec<String>,
     /// Whether the enzimOS permission service is installed; without it
     /// installs and updates go to Flatpak directly, without a review.
     pub(crate) permission_service: bool,

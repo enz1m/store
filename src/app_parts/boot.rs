@@ -259,6 +259,7 @@ impl Store {
             install_consent: None,
             install_review_generation: 0,
             confirmed_install: None,
+            discover_order: Vec::new(),
             // Tests drive the reviewed path; they set this off to drive the direct one.
             #[cfg(not(test))]
             permission_service: services::install_review::service_available(),
