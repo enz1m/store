@@ -953,12 +953,12 @@ fn review_icon<'a>(row: &Restriction) -> Element<'a, Message> {
 }
 
 // One added permission in the update summary: its icon and name.
-fn review_row_summary<'a>(row: &Restriction) -> Element<'a, Message> {
+fn review_row_summary<'a>(restriction: &Restriction) -> Element<'a, Message> {
     use enzui_theme::spacing::SpaceToken;
     use enzui_widgets::enz_text::{TextSize, enz_text};
     iced::widget::row![
-        review_icon(row),
-        enz_text(row.title.clone()).size(TextSize::Footnote)
+        review_icon(restriction),
+        enz_text(restriction.title.clone()).size(TextSize::Footnote)
     ]
     .spacing(SpaceToken::Sm.px())
     .align_y(iced::Alignment::Center)
@@ -967,26 +967,26 @@ fn review_row_summary<'a>(row: &Restriction) -> Element<'a, Message> {
 
 // A requested permission: icon, name, what it allows, whether it is new, and
 // a switch that is on while the access stays allowed.
-fn review_row<'a>(index: usize, row: &Restriction) -> Element<'a, Message> {
+fn review_row<'a>(index: usize, restriction: &Restriction) -> Element<'a, Message> {
     use enzui_theme::spacing::SpaceToken;
     use enzui_widgets::badge::{BadgeTone, enz_badge};
     use enzui_widgets::enz_text::{TextSize, TextTone, enz_text};
     use iced::widget::{column, container, row};
     let mut text = column![
-        enz_text(row.title.clone())
+        enz_text(restriction.title.clone())
             .size(TextSize::Body)
             .color_resolved(|theme| crate::theme::palette(theme).text)
     ]
     .spacing(2.0)
     .width(Length::Fill);
-    if !row.detail.is_empty() {
+    if !restriction.detail.is_empty() {
         text = text.push(
-            enz_text(row.detail.clone())
+            enz_text(restriction.detail.clone())
                 .size(TextSize::Footnote)
                 .tone(TextTone::Muted),
         );
     }
-    if row.added {
+    if restriction.added {
         text = text.push(
             enz_badge(crate::i18n::label("New in this update"))
                 .tone(BadgeTone::Warning)
@@ -994,18 +994,18 @@ fn review_row<'a>(index: usize, row: &Restriction) -> Element<'a, Message> {
         );
     }
     let mut line = row![
-        container(review_icon(row)).padding(iced::Padding::new(0.0).top(1.0)),
+        container(review_icon(restriction)).padding(iced::Padding::new(0.0).top(1.0)),
         text
     ]
     .spacing(SpaceToken::Md.px())
     .align_y(iced::Alignment::Center)
     .padding([SpaceToken::Sm.px(), SpaceToken::Md.px()]);
-    if row.blockable {
+    if restriction.blockable {
         line = line.push(
-            enzui_widgets::switch::switch(!row.blocked, move |allowed| {
+            enzui_widgets::switch::switch(!restriction.blocked, move |allowed| {
                 Message::InstallConsentBlock(index, !allowed)
             })
-            .label(row.title.clone()),
+            .label(restriction.title.clone()),
         );
     }
     line.into()
