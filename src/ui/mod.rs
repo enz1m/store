@@ -4,6 +4,7 @@ pub(crate) mod chrome;
 pub(crate) mod detail;
 pub(crate) mod discover;
 pub(crate) mod library;
+pub(crate) mod phone;
 pub(crate) mod remotes;
 pub(crate) mod repositories;
 pub(crate) mod search;

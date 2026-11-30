@@ -51,6 +51,8 @@ mod reduce_batch3;
 mod reduce_batch4;
 #[path = "app_parts/reduce_batch5.rs"]
 mod reduce_batch5;
+#[path = "app_parts/phone.rs"]
+mod phone_reduce;
 mod services;
 #[path = "app_parts/shell.rs"]
 mod shell;
@@ -158,21 +160,8 @@ fn classify_shortcut(event: &iced::Event) -> Option<Message> {
 
 // A modal that captures Escape must not also trigger route navigation.
 #[must_use]
-// Phone Back (the system back gesture, delivered as Alt+Left) on every route, even when an open
-// dialog or a field took the key: PhoneBack closes the top thing first
-fn classify_phone_back(event: &iced::Event) -> Option<Message> {
-    match event {
-        iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key, modifiers, .. })
-            if enzui_widgets::phone::is_phone() && enzui_widgets::phone::is_back_key(key, *modifiers) =>
-        {
-            Some(Message::PhoneBack)
-        }
-        _ => None,
-    }
-}
-
 fn classify_escape_back(event: &iced::Event, status: iced::event::Status) -> Option<Message> {
-    if let Some(back) = classify_phone_back(event) {
+    if let Some(back) = phone_reduce::classify_phone_back(event) {
         return Some(back);
     }
     if !matches!(status, iced::event::Status::Ignored) {
@@ -221,7 +210,7 @@ fn classify_event_off_detail(
     } else {
         classify_event(&event, status)
             .or_else(|| classify_shortcut(&event))
-            .or_else(|| classify_phone_back(&event))
+            .or_else(|| phone_reduce::classify_phone_back(&event))
     }
 }
 

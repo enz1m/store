@@ -6,7 +6,7 @@ use enzui_widgets::app_shell::{ShellLayout, ShellTokens, enz_app_shell};
 use iced::Element;
 
 use crate::ui::topbar::BarMode;
-use crate::{Message, Route, Store};
+use crate::{Message, Store};
 
 pub(crate) const TITLEBAR_HEIGHT: f32 = 38.0;
 
@@ -49,22 +49,8 @@ pub(crate) fn view<'a>(store: &'a Store, width: f32) -> Element<'a, Message> {
             crate::ui::topbar::stacked_nav_row(route, &stacked_activity, width)
         });
     }
-    if !phone {
-        return shell.into_element();
+    if phone {
+        return crate::ui::phone::with_nav_bar(store, route, shell.into_element());
     }
-    // Phone: Discover / Categories / Library in a bottom bar (an app's page keeps it, like the
-    // App Store and Play Store)
-    use enzui_widgets::phone::{NavItem, enz_nav_pages};
-    let current = match route {
-        Route::Detail | Route::Search => store.previous_route,
-        r => r,
-    };
-    let items = crate::ui::topbar::NAV_ROUTES
-        .iter()
-        .map(|r| NavItem::new(r.icon(), r.title(), *r == current, Message::Navigate(*r)))
-        .collect();
-    // the sections swipe sideways too (the featured carousel keeps its own swipe)
-    // the sections swipe sideways too (the featured carousel keeps its own swipe); the bar is
-    // solid or floating as Settings says
-    enz_nav_pages(shell.into_element(), items)
+    shell.into_element()
 }
