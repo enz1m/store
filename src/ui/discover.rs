@@ -820,27 +820,7 @@ pub(crate) fn view<'a>(store: &'a Store, width: f32) -> Element<'a, Message> {
         body.push(Space::new().height(Length::Fixed(SECTION_GAP.px())).into());
     }
 
-    let featured = featured_entries(store);
-    let mut carousel_index = None;
-    if !featured.is_empty() {
-        carousel_index = Some(body.len());
-        body.push(featured_carousel(
-            store,
-            featured,
-            store.featured_page.clone(),
-            density,
-            width,
-        ));
-        // The carousel's own bottom padding already parts it from the first
-        // section; a full section gap on top of it left an empty band.
-        body.push(
-            Space::new()
-                .height(Length::Fixed(SpaceToken::Sm.px()))
-                .into(),
-        );
-    }
-    let mut shown_ids: Vec<&str> = featured.iter().map(|e| e.id.as_str()).collect();
-
+    let mut shown_ids = Vec::new();
     // Use the state-bound sorted projection so layout does not rerun catalogue sorting.
     let popular = store.popular_rows();
     let sections: [(CollectionKind, &[crate::services::AppEntry]); 4] = [
@@ -849,10 +829,6 @@ pub(crate) fn view<'a>(store: &'a Store, width: f32) -> Element<'a, Message> {
         (CollectionKind::RecentlyAdded, &store.catalog.new),
         (CollectionKind::RecentlyUpdated, &store.catalog.updated),
     ];
-    let official: Vec<_> = official
-        .into_iter()
-        .filter(|entry| !shown_ids.contains(&entry.id.as_str()))
-        .collect();
     let mut first_section = official.is_empty();
     if !first_section {
         let grid = app_grid(
@@ -876,6 +852,29 @@ pub(crate) fn view<'a>(store: &'a Store, width: f32) -> Element<'a, Message> {
             .into(),
         );
     }
+    let featured = featured_entries(store);
+    let mut carousel_index = None;
+    if !featured.is_empty() {
+        if !first_section {
+            body.push(Space::new().height(Length::Fixed(SECTION_GAP.px())).into());
+        }
+        carousel_index = Some(body.len());
+        body.push(featured_carousel(
+            store,
+            featured,
+            store.featured_page.clone(),
+            density,
+            width,
+        ));
+        // The carousel already provides most of the gap below it.
+        body.push(
+            Space::new()
+                .height(Length::Fixed(SpaceToken::Sm.px()))
+                .into(),
+        );
+    }
+    shown_ids.extend(featured.iter().map(|entry| entry.id.as_str()));
+
     for (kind, items) in sections {
         if let Some(section) = collection_section(
             kind,

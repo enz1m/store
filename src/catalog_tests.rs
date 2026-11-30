@@ -36,3 +36,71 @@ fn render_finds(store: &Store, needle: &str) -> bool {
     })
     .is_ok()
 }
+
+#[test]
+fn loading_featured_keeps_the_enzim_apps_rows_in_place() {
+    use crate::services::AppEntry;
+    use iced_test::selector::Candidate;
+
+    fn row_y(store: &Store, name: &'static str) -> f32 {
+        let mut ui = iced_test::Simulator::new(store.view());
+        ui.find(move |candidate: Candidate<'_>| match candidate {
+            Candidate::Text {
+                content, bounds, ..
+            } if content == name => Some(bounds.y),
+            _ => None,
+        })
+        .unwrap()
+    }
+
+    let (mut store, ()) = Store::boot_for_test();
+    store.loading_catalog = true;
+    store.enzimos_apps = vec![AppEntry {
+        id: "org.enzim.Fixture".into(),
+        name: "Enzim test app".into(),
+        ..AppEntry::default()
+    }];
+    let before = row_y(&store, "Enzim test app");
+    store.loading_catalog = false;
+    store.catalog.popular = vec![AppEntry {
+        id: "org.flathub.Fixture".into(),
+        name: "Featured test app".into(),
+        ..AppEntry::default()
+    }];
+    store.refresh_projection();
+
+    assert_eq!(row_y(&store, "Enzim test app"), before);
+    assert!(row_y(&store, "Featured test app") > before);
+}
+
+#[test]
+fn library_summary_sizes_only_the_filtered_apps() {
+    use crate::services::AppEntry;
+    let (mut store, ()) = Store::boot_for_test();
+    store.installed = vec![
+        AppEntry {
+            id: "org.enzim.Video".into(),
+            name: "Video".into(),
+            size: "40 MB".into(),
+            ..AppEntry::default()
+        },
+        AppEntry {
+            id: "org.enzim.Unrelated".into(),
+            name: "Unrelated".into(),
+            size: "1 GB".into(),
+            ..AppEntry::default()
+        },
+    ];
+    store.route = Route::Library;
+    store.refresh_projection();
+    let _ = store.update(Message::LibrarySearchInput("Video".into()));
+    assert_eq!(store.rows().len(), 1);
+    assert!(render_finds(
+        &store,
+        &crate::services::format_size_bytes(crate::services::parse_size_bytes("40 MB"))
+    ));
+    assert!(!render_finds(
+        &store,
+        &crate::model::library_total_size(&store.installed)
+    ));
+}

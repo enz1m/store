@@ -151,15 +151,7 @@ pub(crate) fn view<'a>(store: &'a Store, rows: &'a [AppEntry], width: f32) -> El
     // the summary caption — the only part carrying no affordance — is dropped
     // below `HEADER_SUMMARY_MIN_WIDTH`, and it moves under the section label
     // rather than vanishing.
-    let summary = if rows.is_empty() {
-        String::new()
-    } else {
-        format!(
-            "{} · {}",
-            crate::model::app_count_label(rows.len()),
-            crate::model::library_total_size(&store.installed)
-        )
-    };
+    let has_summary = !rows.is_empty();
     let header_width = width - 32.0 - chrome::SCROLLBAR_GUTTER;
     let inline_summary = header_width >= HEADER_SUMMARY_MIN_WIDTH;
 
@@ -173,7 +165,7 @@ pub(crate) fn view<'a>(store: &'a Store, rows: &'a [AppEntry], width: f32) -> El
     .align_y(Alignment::Center)
     .width(Length::Fill);
     if inline_summary && !rows.is_empty() {
-        installed_header = installed_header.push(library_stats(store, rows.len()));
+        installed_header = installed_header.push(library_stats(rows));
     }
     let mut trailing = row![Space::new().width(Length::Fill)]
         .spacing(SpaceToken::Sm.px())
@@ -238,9 +230,9 @@ pub(crate) fn view<'a>(store: &'a Store, rows: &'a [AppEntry], width: f32) -> El
         );
     }
 
-    if !inline_summary && !summary.is_empty() {
+    if !inline_summary && has_summary {
         body.push(
-            container(library_stats(store, rows.len()))
+            container(library_stats(rows))
                 .padding(
                     Padding::new(0.0)
                         .left(SpaceToken::Xs.px())
@@ -793,16 +785,16 @@ fn section_line<'a>(heading: &SectionHeading) -> Element<'a, Message> {
 
 /// The installed apps' count and total size, as the rows show their own
 /// metadata: a muted glyph beside each value.
-fn library_stats<'a>(store: &Store, count: usize) -> Element<'a, Message> {
+fn library_stats<'a>(rows: &[AppEntry]) -> Element<'a, Message> {
     row![
         chrome::icon_chip(
             "package",
-            crate::model::app_count_label(count),
+            crate::model::app_count_label(rows.len()),
             ChipTone::Muted
         ),
         chrome::icon_chip(
             "hard-drive",
-            crate::model::library_total_size(&store.installed),
+            crate::model::library_total_size(rows),
             ChipTone::Muted
         ),
     ]

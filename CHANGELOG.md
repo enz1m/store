@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5 — 2026-11-30
+
+- Keep enzim Apps above Featured in Discover as the Flathub catalogue loads.
+- Show the combined size of the visible apps in a filtered Library.
+
 ## Initial source preview
 
 - Discover, install and update desktop applications from Flathub.
