@@ -31,6 +31,9 @@
   <icon type="stock">io.github.enzui.Store</icon>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.9" date="2026-12-01">
+      <description><p>Use a more compact permission review before installing or updating apps.</p></description>
+    </release>
     <release version="0.1.8" date="2026-11-30">
       <description><p>Review app permissions before installation.</p></description>
     </release>

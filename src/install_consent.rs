@@ -704,13 +704,13 @@ pub(crate) fn present<'a>(
     use enzui_widgets::modal_host::enz_modal_host;
     use enzui_widgets::modal_surface::{ModalSurfaceTokens, enz_modal_surface};
     use enzui_widgets::scroll_view::{Axis, enz_scroll_view};
-    use enzui_widgets::{ButtonKind, enz_button};
+    use enzui_widgets::{ButtonKind, ButtonSize, enz_button};
     use iced::widget::{Space, column, row};
 
     let consent = store.install_consent.as_ref().expect("active consent");
     let update = consent.kind == OpKind::Update;
     let title = enz_text(consent_title(consent.kind, &consent.name))
-        .size(TextSize::Title3)
+        .size(TextSize::Headline)
         .weight(iced::font::Weight::Semibold)
         .heading(HeadingLevel::Page);
     let muted = |text: String| {
@@ -724,7 +724,7 @@ pub(crate) fn present<'a>(
     } else {
         crate::i18n::label("Check what this app can access before it is installed.").to_owned()
     })]
-    .spacing(SpaceToken::Md.px())
+    .spacing(SpaceToken::Sm.px())
     .width(Length::Fill);
 
     if let Some(error) = &consent.error {
@@ -803,7 +803,7 @@ pub(crate) fn present<'a>(
                 chrome::section_label(crate::i18n::label("Requested access")),
                 muted(crate::i18n::label(RESTRICTIONS_EXPLAINER).to_owned()),
             ]
-            .spacing(SpaceToken::Sm.px());
+            .spacing(SpaceToken::Xs.px());
             let mut index = 0;
             while index < consent.restrictions.len() {
                 let group = consent.restrictions[index].group;
@@ -826,9 +826,7 @@ pub(crate) fn present<'a>(
                         chrome::section_label(group.title()),
                         enzui_widgets::surface::enz_surface(list)
                             .tone(enzui_widgets::surface::SurfaceTone::SurfaceAlt)
-                            .border_style(enzui_widgets::surface::BorderStyle::Thin)
-                            .border_width(1.0)
-                            .radius(10.0)
+                            .radius(8.0)
                             .fill_width()
                             .into_element(),
                     ]
@@ -848,6 +846,7 @@ pub(crate) fn present<'a>(
                 Message::InstallConsentDetails,
             )
             .kind(ButtonKind::Ghost)
+            .size(ButtonSize::Sm)
             .icon(if consent.details {
                 "chevron-up"
             } else {
@@ -893,7 +892,8 @@ pub(crate) fn present<'a>(
     }
     let actions = row![
         enz_button(crate::i18n::label("Cancel"), Message::InstallConsentCancel)
-            .kind(ButtonKind::Quiet),
+            .kind(ButtonKind::Quiet)
+            .size(ButtonSize::Sm),
         Space::new().width(Length::Fill),
         enz_button(
             if update {
@@ -903,10 +903,8 @@ pub(crate) fn present<'a>(
             },
             Message::InstallConsentConfirm
         )
-        // Accent, not Primary: on the modal surface Primary's fill is
-        // nearly the surface colour and the confirm stopped reading as
-        // the default action.
         .kind(ButtonKind::Accent)
+        .size(ButtonSize::Sm)
         .icon(if update {
             "arrow-down-to-line"
         } else {
@@ -914,7 +912,7 @@ pub(crate) fn present<'a>(
         })
         .enabled(consent.plan.is_some() && consent.error.is_none())
     ]
-    .spacing(SpaceToken::Md.px());
+    .spacing(SpaceToken::Sm.px());
     let theme = store.theme_ref();
     let stack = CappedDialogBody::new(
         vec![title.into()],
@@ -923,12 +921,12 @@ pub(crate) fn present<'a>(
             .width(Length::Fill)
             .height(Length::Shrink),
         vec![actions.into()],
-        SpaceToken::Md.px(),
-        (size.height - 48.0).max(160.0),
+        SpaceToken::Sm.px(),
+        (size.height - 40.0).max(160.0),
     );
     let surface = enz_modal_surface(stack.into())
-        .padding(theme.spacing.lg())
-        .width(Length::Fixed((size.width - 40.0).clamp(240.0, 620.0)))
+        .padding(theme.spacing.md())
+        .width(Length::Fixed((size.width - 40.0).clamp(240.0, 560.0)))
         .tokens(ModalSurfaceTokens::from_palette(&theme.palette))
         .into_element();
     enz_modal_host(background, Some(surface), Message::InstallConsentHost)
@@ -940,7 +938,7 @@ pub(crate) fn present<'a>(
 fn review_icon<'a>(row: &Restriction) -> Element<'a, Message> {
     let broad = row.broad;
     enzui_widgets::icon::enz_icon(row.icon)
-        .size(18.0)
+        .size(16.0)
         .tint_resolved(move |theme| {
             let palette = crate::theme::palette(theme);
             if broad {
@@ -974,7 +972,7 @@ fn review_row<'a>(index: usize, restriction: &Restriction) -> Element<'a, Messag
     use iced::widget::{column, container, row};
     let mut text = column![
         enz_text(restriction.title.clone())
-            .size(TextSize::Body)
+            .size(TextSize::Subheadline)
             .color_resolved(|theme| crate::theme::palette(theme).text)
     ]
     .spacing(2.0)
@@ -997,9 +995,9 @@ fn review_row<'a>(index: usize, restriction: &Restriction) -> Element<'a, Messag
         container(review_icon(restriction)).padding(iced::Padding::new(0.0).top(1.0)),
         text
     ]
-    .spacing(SpaceToken::Md.px())
+    .spacing(SpaceToken::Sm.px())
     .align_y(iced::Alignment::Center)
-    .padding([SpaceToken::Sm.px(), SpaceToken::Md.px()]);
+    .padding([SpaceToken::Xs.px(), SpaceToken::Sm.px()]);
     if restriction.blockable {
         line = line.push(
             enzui_widgets::switch::switch(!restriction.blocked, move |allowed| {

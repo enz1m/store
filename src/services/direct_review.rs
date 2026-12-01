@@ -663,7 +663,7 @@ mod tests {
             json!({"category":"filesystems","value":"a\nb","allow":false}),
         ] {
             assert!(
-                override_args("org.test.App", &[refused.clone()]).is_err(),
+                override_args("org.test.App", std::slice::from_ref(&refused)).is_err(),
                 "{refused}"
             );
         }
