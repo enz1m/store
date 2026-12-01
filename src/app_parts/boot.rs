@@ -300,6 +300,7 @@ impl Store {
             capabilities,
             catalog_owner,
             catalog_generation: 0,
+            catalog_icons_task: None,
             export_owner,
             parent_export_generation: 0,
             detail_owner,

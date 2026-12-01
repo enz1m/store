@@ -372,8 +372,11 @@ pub(crate) fn load_catalog_cached_with_hydrator(
         load.cache_load_error = cache_load_error;
         return load;
     }
-    let mut load = match ingest_catalog_into(source, now, cache, icons, &|| false) {
-        Ok(load) => load,
+    let mut load = match ingest_catalog_into(source, now, cache, &|| false) {
+        Ok(mut load) => {
+            hydrate_visible_icons(&mut load.index, icons, &|| false);
+            load
+        }
         Err(err) => degrade_to_cache(cached, err),
     };
     if cache_load_error.is_some() {
@@ -450,7 +453,7 @@ pub(crate) fn refresh_catalog_with_source(
         eprintln!("catalog cache {:?}: {summary}", cache_read.kind);
     }
     let cache_load_error = cache_read.user_summary;
-    let mut load = match ingest_catalog_into(source, now, cache, icons, is_cancelled) {
+    let mut load = match ingest_catalog_into(source, now, cache, is_cancelled) {
         Ok(load) => load,
         Err(err) => {
             let mut cached = cache_read.index;
@@ -469,20 +472,17 @@ pub(crate) fn ingest_catalog_into(
     source: &dyn catalog::CatalogSource,
     now: u64,
     cache: Option<&enzui_core::persist::Store<catalog::CatalogIndex>>,
-    icons: Option<&roots::CacheCapability>,
     is_cancelled: &dyn Fn() -> bool,
 ) -> Result<catalog::CatalogLoad, catalog::IngestError> {
     let report = catalog::ingest_cancellable(source, now, is_cancelled)?;
     let requests = report.requests;
-    let mut index = report.index;
-    hydrate_visible_icons(&mut index, icons, is_cancelled);
     if is_cancelled() {
         return Err(catalog::IngestError {
             message: services::CANCELLED_SUMMARY.to_owned(),
             requests,
         });
     }
-    let mut load = catalog::CatalogLoad::fresh(index, requests);
+    let mut load = catalog::CatalogLoad::fresh(report.index, requests);
     if let Some(store) = cache
         && let Err(error) = store.save_blocking(&load.index)
     {

@@ -323,6 +323,7 @@ pub(crate) struct Store {
     // cache or ingest settlement naming an older generation is discarded, so a
     // slow boot read cannot overwrite a newer refresh.
     pub(crate) catalog_generation: u64,
+    pub(crate) catalog_icons_task: Option<iced::task::Handle>,
     // The bounded owner for the three detail routes. Selection cancellation
     // reaches every closure, while shutdown prevents new admission and bounds
     // the final join independently of the UI executor.

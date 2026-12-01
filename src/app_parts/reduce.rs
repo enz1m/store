@@ -295,6 +295,14 @@ impl Store {
             Message::CatalogIngested { generation, load } => {
                 self.batch4_catalog_ingested(generation, load)
             }
+            Message::CatalogIconsLoaded { generation, icons } => {
+                if generation == self.catalog_generation && !icons.is_empty() {
+                    self.catalog_index.apply_icons(&icons);
+                    self.catalog = self.catalog_index.rails_catalogs();
+                    self.enrich_installed();
+                }
+                Task::none()
+            }
             Message::CatalogUnavailable { generation, busy } => {
                 self.batch4_catalog_unavailable(generation, busy)
             }

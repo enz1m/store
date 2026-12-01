@@ -175,6 +175,7 @@ impl Store {
 
     // Cache loading and its network refresh share one supersession key.
     pub(crate) fn dispatch_catalog_ingest(&mut self, generation: u64) -> Task<Message> {
+        self.catalog_icons_task = None;
         self.loading_catalog = true;
         let cache = self.cache_cap();
         let source = std::sync::Arc::clone(&self.catalog_source);
@@ -190,6 +191,30 @@ impl Store {
                 },
             }
         })
+    }
+
+    pub(crate) fn dispatch_catalog_icons(
+        &mut self,
+        generation: u64,
+        index: &catalog::CatalogIndex,
+    ) -> Task<Message> {
+        let Some(cache) = self.cache_cap().filter(|_| !services::fixture_enabled()) else {
+            return Task::none();
+        };
+        let entries = startup_load::visible_icon_entries(index);
+        let task = self.catalog_owner.submit(generation, move |ctx| {
+            services::cache_icons_for(cache.icons(), &entries, &|| ctx.is_cancelled())
+        });
+        let (task, handle) = Task::future(async move {
+            task.await
+                .into_result()
+                .ok()
+                .map(|icons| Message::CatalogIconsLoaded { generation, icons })
+        })
+        .and_then(Task::done)
+        .abortable();
+        self.catalog_icons_task = Some(handle.abort_on_drop());
+        task
     }
 
     // Advance the generation and dispatch a network refresh directly, so a

@@ -77,7 +77,12 @@ impl Store {
             // catalogue a newer refresh is resolving.
             return Task::none();
         }
-        self.apply_catalog_load(*load)
+        let icons = if !load.stale && load.error.is_none() && !load.index.is_empty() {
+            self.dispatch_catalog_icons(generation, &load.index)
+        } else {
+            Task::none()
+        };
+        Task::batch([self.apply_catalog_load(*load), icons])
     }
 
     pub(crate) fn batch4_catalog_unavailable(

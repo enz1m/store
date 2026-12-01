@@ -294,6 +294,10 @@ pub(crate) enum Message {
         generation: u64,
         load: Box<catalog::CatalogLoad>,
     },
+    CatalogIconsLoaded {
+        generation: u64,
+        icons: std::collections::HashMap<String, crate::bounded_image::RemoteImage>,
+    },
     /// The catalogue pool refused a submission: `busy` when its bounded queue
     /// was full, otherwise the pool is shut down. Carries the generation so a
     /// stale refusal cannot disturb a newer request.
@@ -512,6 +516,7 @@ impl enzui_core::crash_report::MessageKind for Message {
 
             Self::CatalogCacheLoaded { .. } => "CatalogCacheLoaded",
             Self::CatalogIngested { .. } => "CatalogIngested",
+            Self::CatalogIconsLoaded { .. } => "CatalogIconsLoaded",
             Self::CatalogUnavailable { .. } => "CatalogUnavailable",
             Self::InstallRequested(..) => "InstallRequested",
             Self::InstallReviewLoaded(..) => "InstallReviewLoaded",
