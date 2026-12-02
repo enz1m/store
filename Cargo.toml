@@ -31,7 +31,6 @@ enzui-agent = { features = ["iced-consumer"], optional = true, git = "https://gi
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rustix = { version = "1.1", features = ["fs", "process"] }
-# Rasterises installed apps' scalable icons; already in the graph through iced's SVG support.
 resvg = { version = "0.45", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]

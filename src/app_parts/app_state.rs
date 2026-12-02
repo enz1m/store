@@ -15,7 +15,6 @@ pub(crate) struct Store {
     /// Whether the enzimOS permission service is installed; without it
     /// installs and updates go to Flatpak directly, without a review.
     pub(crate) permission_service: bool,
-    // nav
     pub(crate) route: Route,
     pub(crate) previous_route: Route,
     pub browse_category: Option<String>,
@@ -28,15 +27,11 @@ pub(crate) struct Store {
     pub(crate) featured_images: std::collections::HashMap<String, featured_image::HeroImageState>,
     /// Each featured app's brand colours (light, dark), for its banner.
     pub(crate) featured_brands: std::collections::HashMap<String, ([u8; 3], [u8; 3])>,
-    // The live attempt generation for each hero the pool is loading or holding
-    // for retry. A settlement is honoured only while it names the app's
-    // current generation, and catalogue adoption retires entries outside the
-    // current hero pages so a late load cannot revive a dropped page.
+    // Retire screenshot generations outside the active hero so late results cannot revive them.
     pub(crate) featured_generations: std::collections::HashMap<String, u64>,
     // Hero intents the pool refused as Busy, awaiting one retry tick each,
     // order-preserving and deduplicated.
     pub(crate) featured_deferred: Vec<String>,
-    // Source of monotone hero attempt generations.
     pub(crate) featured_generation: u64,
     pub(crate) detail_app_id: Option<String>,
     pub(crate) detail_origin: String,
@@ -54,14 +49,11 @@ pub(crate) struct Store {
 
     pub(crate) ratings_breakdown_open: bool,
 
-    // Cluster A: the app-detail enrichment (release history, links). Loaded
-    // asynchronously when the detail page opens via `fetch_detail_context_cancellable`, so
-    // `view` never shells out. `None` until the read lands.
+    // Load app-detail context off-thread when its page opens.
     pub(crate) detail_context: Option<services::DetailContext>,
     pub(crate) detail_settled_at: Option<u64>,
     // Activity-clock timestamp for the current detail verification; absent ages cannot preserve stale results.
     pub(crate) verification_settled_at: Option<u64>,
-    // Whether the "Changelogs" release-history dialog is open (Cluster A).
     pub(crate) release_history_open: bool,
     pub(crate) release_history_focus: Option<enzui_widgets::modal_host::ModalFocusLifecycle>,
 
@@ -74,9 +66,7 @@ pub(crate) struct Store {
     pub(crate) detail_generation_exhausted: bool,
     pub(crate) detail_request_error: Option<&'static str>,
 
-    // Cluster B: the "Sandbox Permissions" editing dialog. `permission_toggles`
-    // is the tri-state toggle set (declared default + effective grant) loaded
-    // when the dialog opens; `sandbox_dialog_open` gates its presentation.
+    // Each permission toggle holds the declared default and the effective grant.
     pub(crate) permission_toggles: PermissionTogglesState,
     pub(crate) shared_permission_snapshot: Option<Box<serde_json::Value>>,
     pub(crate) shared_permission_details: bool,
@@ -85,12 +75,9 @@ pub(crate) struct Store {
     pub(crate) sandbox_dialog_focus: Option<enzui_widgets::modal_host::ModalFocusLifecycle>,
     // Public override errors exclude backend paths, control characters and raw diagnostics.
     pub(crate) permission_error: Option<String>,
-    // The escaped diagnostic sink for the last permission failure.
-    // Raw backend detail reaches only here — stripped of control/escape
-    // sequences and bounded — never the rendered semantic surface above.
+    // Keep bounded, escaped backend diagnostics out of the rendered surface.
     pub(crate) permission_error_detail: Option<String>,
 
-    // data
     pub installed: Vec<AppEntry>,
     /// The installed list has loaded at least once; until then an update scan
     /// cannot be filtered to installed apps without falsely claiming "up to date".
@@ -102,7 +89,6 @@ pub(crate) struct Store {
     pub update_discovery: services::UpdateDiscovery,
     /// Only results matching this generation may replace the current update answer.
     pub updates_generation: u64,
-    // Optional process-wide agent session.
     #[cfg(feature = "center")]
     pub(crate) center: Option<enzui_agent::center::CenterHost<crate::center::CenterCall>>,
     pub(crate) updates_read_request: u64,
@@ -134,7 +120,6 @@ pub(crate) struct Store {
     pub catalog_cache_load_error: Option<String>,
     pub recently_uninstalled: Vec<AppEntry>,
 
-    // input
     pub search_query: String,
     /// Whether the framework titlebar command menu is open.
     pub titlebar_overflow_open: bool,
@@ -207,16 +192,9 @@ pub(crate) struct Store {
     /// The running work the Library's cached rows were built with.
     pub(crate) library_operations_signature: u64,
 
-    // The scroll offset the retained Library rows were last realised at.
-    //
-    // Written by the cached-subtree builder, read by the scroll reducer. The
-    // live scroll geometry cannot answer that question: the scrollable stamps
-    // its new translation during the same event pass that publishes the
-    // scroll message, so a reducer comparing against it would see the move as
-    // already applied and skip the invalidation the retained rows need.
+    // Compare against the retained row offset because live geometry already reflects the current event.
     pub(crate) library_realised_at: std::rc::Rc<std::cell::Cell<f32>>,
 
-    // ops
     pub operations: Vec<OperationState>,
     // Cancellation handles use attempt identities so a stale row cannot cancel a newer run.
     pub(crate) operation_cancels:
@@ -238,7 +216,6 @@ pub(crate) struct Store {
     pub(crate) pending_remote_removal: Option<String>,
     pub(crate) remote_confirm_state: enzui_core::confirm::ConfirmState,
 
-    // status
     pub loading_installed: bool,
     pub loading_catalog: bool,
     pub last_error: Option<String>,
@@ -251,17 +228,8 @@ pub(crate) struct Store {
     /// and when the detail page changes app.
     pub last_url_error: Option<String>,
 
-    // seams
-    // The publisher-link launcher. Production wires a lazily-constructed
-    // D-Bus OpenURI backend; tests inject a
-    // [`url_launch::tests::SharedMockBackend`] via
-    // [`url_launch::UrlLauncher::with_backend`] so the reducer arms can
-    // be driven without a session bus or a browser on the host. Owned
-    // (not `Arc`'d) because the reducer is the sole owner of the exact
-    // live request generation — supersession, drop, and settle all run
-    // through this one field.
+    // Keep exact URL request generations with the reducer that can supersede them.
     pub(crate) url_launcher: url_launch::UrlLauncher,
-    // Current window used for portal parent liveness.
     pub(crate) window: Option<iced::window::Id>,
     pub(crate) chrome: enzui_widgets::app_shell::ShellWindowState,
     pub(crate) closing: bool,
@@ -281,9 +249,7 @@ pub(crate) struct Store {
     // Errors stay until dismissed.
     pub(crate) toasts: enzui_widgets::toast_host::ToastHost,
     pub(crate) toast_expiry: enzui_widgets::toast_host::ToastExpirySchedule,
-    // Failed operations already raised as a toast: (app id, attempt, error, toast).
     pub(crate) toasted_failures: Vec<(String, u64, String, enzui_widgets::toast_host::ToastId)>,
-    // The close-recovery failure raised as a toast, withdrawn once it clears.
     pub(crate) close_recovery_toast: Option<(&'static str, enzui_widgets::toast_host::ToastId)>,
     // The "Store is still open" text whose notice the user dismissed; a new
     // close failure shows again.
@@ -297,7 +263,6 @@ pub(crate) struct Store {
     // Test defaults use a nonexistent executable to prevent unintended Flatpak mutations.
     pub(crate) flatpak_program: std::path::PathBuf,
 
-    // theme
     pub(crate) themes: ThemeIntegration,
 
     // The path-free reason the store's durable roots could not be established,

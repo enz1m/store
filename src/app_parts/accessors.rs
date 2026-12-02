@@ -84,9 +84,7 @@ impl Store {
         None
     }
 
-    // The selected featured app's screenshot lifecycle. An unseen page starts
-    // in `Loading`; its fixed-size view paints a named placeholder until the
-    // background task resolves.
+    // Fixed-size placeholders keep featured pages stable while images load.
     pub(crate) fn featured_image_state(
         &self,
         app_id: &str,
@@ -154,7 +152,6 @@ impl Store {
         matches!(self.permission_toggles, PermissionTogglesState::Ready(_))
     }
 
-    // The editable model, mutable only when it is authoritative.
     pub(crate) fn permission_toggles_mut(
         &mut self,
     ) -> Option<&mut Vec<services::PermissionToggle>> {
