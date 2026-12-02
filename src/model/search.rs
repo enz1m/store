@@ -1,6 +1,6 @@
 //! Search filters and row projections.
 
-use super::relevance::{DIRECT_MATCH, match_tier, relevance_score};
+use super::relevance::{DIRECT_MATCH, fold_case, match_tier, relevance_score};
 use super::*;
 use std::cmp::Reverse;
 use std::collections::{HashMap, hash_map::Entry};
@@ -57,7 +57,7 @@ pub(crate) fn search_rows_from<'a>(
     installed_ids: &[String],
     updates: &[String],
 ) -> Vec<AppEntry> {
-    let q = query.trim().to_ascii_lowercase();
+    let q = fold_case(query.trim());
     if q.is_empty() {
         return Vec::new();
     }
@@ -106,7 +106,7 @@ pub(crate) fn search_rows_from<'a>(
     best.sort_by_cached_key(|(rank, tier, entry)| {
         (
             Reverse((*tier == 100, *rank)),
-            entry.name.to_ascii_lowercase(),
+            fold_case(&entry.name).into_owned(),
         )
     });
     best.into_iter()
@@ -177,5 +177,114 @@ pub(crate) fn installed_filter_aria_label(active: bool) -> &'static str {
         crate::i18n::label("Installed-only filter on. Press to turn off.")
     } else {
         crate::i18n::label("Installed-only filter off. Press to turn on.")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(id: &str, name: &str) -> AppEntry {
+        AppEntry {
+            id: id.into(),
+            name: name.into(),
+            ..AppEntry::default()
+        }
+    }
+
+    fn ids(query: &str, catalog: &[AppEntry]) -> Vec<String> {
+        search_rows(catalog, query, SearchFilters::default(), &[], &[])
+            .into_iter()
+            .map(|row| row.id)
+            .collect()
+    }
+
+    #[test]
+    fn search_folds_non_ascii_case() {
+        let catalog = vec![
+            entry("org.test.Editor", "éditeur de texte"),
+            entry("org.test.Street", "Straße Maps"),
+            entry("org.test.Greek", "ΣΟΦΟΣ"),
+            entry("org.test.Plain", "Plain"),
+        ];
+        assert_eq!(ids("É", &catalog), ["org.test.Editor"]);
+        assert_eq!(ids("ÉDITEUR", &catalog), ["org.test.Editor"]);
+        assert_eq!(ids("STRASSE", &catalog), ["org.test.Street"]);
+        assert_eq!(ids("straße", &catalog), ["org.test.Street"]);
+        assert_eq!(ids("σοφος", &catalog), ["org.test.Greek"]);
+        assert_eq!(ids("PLAIN", &catalog), ["org.test.Plain"]);
+    }
+
+    #[test]
+    fn a_non_ascii_word_start_ranks_above_a_substring() {
+        let mut summary = entry("org.test.Summary", "Notes");
+        summary.summary = "Écrire et réviser".into();
+        let catalog = vec![
+            entry("org.test.Inner", "Préécrire"),
+            entry("org.test.Word", "Outil Écrire"),
+            summary,
+        ];
+        assert_eq!(
+            ids("écrire", &catalog),
+            ["org.test.Word", "org.test.Inner", "org.test.Summary"]
+        );
+    }
+
+    #[test]
+    fn folding_borrows_folded_ascii_text() {
+        use super::super::relevance::fold_case;
+        assert!(matches!(fold_case("video"), std::borrow::Cow::Borrowed(_)));
+        assert_eq!(fold_case("Video"), "video");
+        assert_eq!(fold_case("ÉCOLE ﬁxe"), "école fixe");
+    }
+
+    /// Times a search over the catalogue size the ranking was tuned on.
+    /// Run with `cargo test --release -- --ignored search_timing --nocapture`.
+    #[test]
+    #[ignore = "timing measurement"]
+    fn search_timing() {
+        let names: Vec<&str> = "Animation Browser Calendar Drawing Editor Fonts Geography Journal \
+                                Keyboard Music Notes Photos Puzzle Reader Video Weather"
+            .split_whitespace()
+            .collect();
+        let mut catalog = crate::services::mock_catalog();
+        catalog.extend(crate::services::mock_catalog_tail());
+        // Rows up to the catalogue size the ranking was tuned on; every
+        // fourth one has non-ASCII text, which takes the full folding path.
+        for i in 0..5_619usize.saturating_sub(catalog.len()) {
+            let accented = i % 4 == 0;
+            catalog.push(AppEntry {
+                id: format!("dev.fixture.App{i:04}"),
+                name: if accented {
+                    format!("Éditeur {} {:04}", names[i % names.len()], i)
+                } else {
+                    format!("{} {:04}", names[i % names.len()], i)
+                },
+                summary: format!("Tools for everyday {}", names[(i + 3) % names.len()]),
+                description: if accented {
+                    "Une application pour les projets communautaires. ".repeat(8)
+                } else {
+                    "An application for community projects. ".repeat(8)
+                },
+                downloads: 10_000 + ((i * 37) % 45_000) as u64,
+                verified: i % 2 == 0,
+                ..AppEntry::default()
+            });
+        }
+        for query in ["a", "video", "É"] {
+            let mut times = Vec::new();
+            let mut matches = 0;
+            for _ in 0..25 {
+                let started = std::time::Instant::now();
+                matches = search_rows(&catalog, query, SearchFilters::default(), &[], &[]).len();
+                times.push(started.elapsed());
+            }
+            times.sort();
+            println!(
+                "search_timing\t{query}\t{} rows\t{matches} matches\tmedian {:.3} ms",
+                catalog.len(),
+                times[times.len() / 2].as_secs_f64() * 1000.0
+            );
+        }
     }
 }

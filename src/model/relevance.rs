@@ -1,6 +1,7 @@
 //! Search ranking and install-count formatting.
 
 use super::*;
+use std::borrow::Cow;
 
 // ---------------------------------------------------------------------------
 // Search ranking  (ported from round one)
@@ -24,39 +25,76 @@ use super::*;
 /// Lowest match tier that names the app itself rather than only its description.
 pub(crate) const DIRECT_MATCH: u32 = 40;
 
+/// Folds `text` for caseless search matching.
+///
+/// ASCII text keeps the cheap byte path, and text that is already folded is
+/// borrowed. Other text gets full Unicode case folding: lowercase mapping plus
+/// the folds that lowercasing leaves distinct, such as `ß` to `ss` and final
+/// sigma to `σ`.
+pub(crate) fn fold_case(text: &str) -> Cow<'_, str> {
+    if text.is_ascii() {
+        return if text.bytes().any(|b| b.is_ascii_uppercase()) {
+            Cow::Owned(text.to_ascii_lowercase())
+        } else {
+            Cow::Borrowed(text)
+        };
+    }
+    let mut folded = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            'ß' | 'ẞ' => folded.push_str("ss"),
+            'ς' => folded.push('σ'),
+            'ſ' => folded.push('s'),
+            'ϐ' => folded.push('β'),
+            'ϑ' => folded.push('θ'),
+            'ϕ' => folded.push('φ'),
+            'ϖ' => folded.push('π'),
+            'ϰ' => folded.push('κ'),
+            'ϱ' => folded.push('ρ'),
+            'ϵ' => folded.push('ε'),
+            'ẛ' => folded.push('ṡ'),
+            '\u{345}' => folded.push('ι'),
+            'ﬀ' => folded.push_str("ff"),
+            'ﬁ' => folded.push_str("fi"),
+            'ﬂ' => folded.push_str("fl"),
+            'ﬃ' => folded.push_str("ffi"),
+            'ﬄ' => folded.push_str("ffl"),
+            'ﬅ' | 'ﬆ' => folded.push_str("st"),
+            c => folded.extend(c.to_lowercase()),
+        }
+    }
+    Cow::Owned(folded)
+}
+
 /// The match tier alone, without boosts. 0 = no match.
 ///
-/// `query` must already be lowercased and trimmed by the caller.
+/// `query` must already be trimmed and folded with [`fold_case`] by the caller.
 pub(crate) fn match_tier(entry: &AppEntry, query: &str) -> u32 {
-    let name_lower = entry.name.to_ascii_lowercase();
-    if name_lower == query
+    let name = fold_case(&entry.name);
+    if *name == *query
         || entry
             .id
             .rsplit_once('.')
-            .is_some_and(|(_, name)| name.eq_ignore_ascii_case(query))
+            .is_some_and(|(_, name)| fold_case(name) == query)
     {
         100
-    } else if name_lower.starts_with(query) {
+    } else if name.starts_with(query) {
         80
-    } else if name_lower
-        .split(|c: char| !c.is_ascii_alphanumeric())
+    } else if name
+        .split(|c: char| !c.is_alphanumeric())
         .any(|word| word.starts_with(query))
     {
         70
-    } else if name_lower.contains(query) {
+    } else if name.contains(query) {
         60
-    } else if entry.id.to_ascii_lowercase().contains(query) {
+    } else if fold_case(&entry.id).contains(query) {
         // Reverse-DNS and binary-name matches count even when display text omits them.
         50
-    } else if entry
-        .tags
-        .iter()
-        .any(|t| t.to_ascii_lowercase().contains(query))
-    {
+    } else if entry.tags.iter().any(|t| fold_case(t).contains(query)) {
         45
-    } else if entry.summary.to_ascii_lowercase().contains(query) {
+    } else if fold_case(&entry.summary).contains(query) {
         DIRECT_MATCH
-    } else if entry.description.to_ascii_lowercase().contains(query) {
+    } else if fold_case(&entry.description).contains(query) {
         10
     } else {
         0

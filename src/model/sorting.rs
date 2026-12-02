@@ -40,11 +40,11 @@ pub(crate) fn library_rows(
     sort: LibrarySort,
     updates: &[String],
 ) -> Vec<AppEntry> {
-    let q = query.trim().to_ascii_lowercase();
+    let q = super::relevance::fold_case(query.trim());
     let matching = installed.iter().filter(|e| {
         q.is_empty()
-            || e.name.to_ascii_lowercase().contains(&q)
-            || e.id.to_ascii_lowercase().contains(&q)
+            || super::relevance::fold_case(&e.name).contains(&*q)
+            || super::relevance::fold_case(&e.id).contains(&*q)
     });
 
     // Deduplicate Library widget keys by app ID, prefer the actionable user copy, and retain other installations for disclosure; authorization reads the raw list.
