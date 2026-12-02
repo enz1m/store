@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.11 — 2026-12-02
+
+- Search results appear faster.
+
 ## 0.1.6 — 2026-11-30
 
 - Translate the app into the supported desktop languages.

@@ -31,6 +31,9 @@
   <icon type="stock">io.github.enzui.Store</icon>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.11" date="2026-12-02">
+      <description><p>Search results appear faster.</p></description>
+    </release>
     <release version="0.1.10" date="2026-12-01">
       <description><p>Fit the permission review on one screen with inline warnings and grouped rows.</p></description>
     </release>
