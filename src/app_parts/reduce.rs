@@ -213,6 +213,9 @@ impl Store {
             Message::SearchInput(q) => self.batch2_search_input(q),
             Message::SearchCleared => self.batch2_search_cleared(),
             Message::SearchSubmitted => self.batch2_search_submitted(),
+            Message::RecentSearchesSaved(settlement) => {
+                self.batch2_recent_searches_saved(settlement)
+            }
             Message::RecentSearchesRetry => self.batch2_recent_searches_retry(),
             Message::RecentSearchesReloadRefused { generation, busy } => {
                 self.batch2_recent_searches_reload_refused(generation, busy)

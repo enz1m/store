@@ -176,6 +176,7 @@ pub(crate) enum Message {
     /// The user pressed Enter in the search field — commit the current query
     /// to the persisted recent-search history (Cluster A).
     SearchSubmitted,
+    RecentSearchesSaved(enzui_parent_lease::Handoff<services::RecentSearchesSave>),
     /// The user clicked a recent-search chip — re-run that query.
     RecentSearchPicked(String),
     /// The user asked to re-read a refused recent-search history; the reread
@@ -479,6 +480,7 @@ impl enzui_core::crash_report::MessageKind for Message {
             Self::LibrarySearchInput(..) => "LibrarySearchInput",
             Self::LibrarySearchCleared => "LibrarySearchCleared",
             Self::SearchSubmitted => "SearchSubmitted",
+            Self::RecentSearchesSaved(..) => "RecentSearchesSaved",
             Self::RecentSearchPicked(..) => "RecentSearchPicked",
             Self::RecentSearchesRetry => "RecentSearchesRetry",
             Self::RecentSearchesReloaded { .. } => "RecentSearchesReloaded",

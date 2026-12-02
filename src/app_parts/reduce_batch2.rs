@@ -313,19 +313,70 @@ impl Store {
                 // A newer submission supersedes any reread still in
                 // flight so its stale completion cannot overwrite it.
                 self.recent_searches_generation = self.recent_searches_generation.wrapping_add(1);
-                match self.recent_searches_file.save(&self.recent_searches) {
-                    Ok(()) => self.recent_searches_save_error = None,
-                    // A blocked file is surfaced by the recovery banner,
-                    // not as a save failure.
-                    Err(services::RecentSearchesSaveError::Blocked) => {}
-                    Err(error) => {
-                        self.recent_searches_save_error = Some(error.user_summary());
-                    }
-                }
+                self.recent_searches_save_pending = true;
+                return self.save_recent_searches();
             }
             Err(refusal) => self.recent_search_refusal = Some(refusal),
         }
         Task::none()
+    }
+
+    fn save_recent_searches(&mut self) -> Task<Message> {
+        use enzui_parent_lease::Handoff;
+
+        if self.closing || !self.recent_searches_save_pending || self.recent_searches_blocked() {
+            return Task::none();
+        }
+        let Some(file) = self.recent_searches_file.take() else {
+            return Task::none();
+        };
+        self.recent_searches_save_pending = false;
+        let history = self.recent_searches.clone();
+        let file = Handoff::new(file);
+        let input = file.clone();
+        let job = self
+            .recent_searches_writer
+            .get_or_insert_with(|| blocking_owner("store-search-history", 1, 1))
+            .submit(self.recent_searches_generation, move |_| {
+                let Some(mut file) = input.take() else {
+                    return recent_searches_save_unavailable(None);
+                };
+                let error = match file.save(&history) {
+                    Ok(()) | Err(services::RecentSearchesSaveError::Blocked) => None,
+                    Err(error) => Some(error.user_summary()),
+                };
+                Message::RecentSearchesSaved(Handoff::new(services::RecentSearchesSave {
+                    file: Some(file),
+                    error,
+                }))
+            });
+        read_pool_task(job, std::convert::identity, move |_| {
+            recent_searches_save_unavailable(file.take())
+        })
+    }
+
+    pub(crate) fn batch2_recent_searches_saved(
+        &mut self,
+        settlement: enzui_parent_lease::Handoff<services::RecentSearchesSave>,
+    ) -> Task<Message> {
+        let Some(settlement) = settlement.take() else {
+            return Task::none();
+        };
+        self.recent_searches_file = Some(
+            settlement
+                .file
+                .unwrap_or_else(services::RecentSearchesFile::unavailable),
+        );
+        self.recent_searches_save_error = settlement.error;
+        if self.recent_searches_save_pending && !self.recent_searches_blocked() {
+            return self.save_recent_searches();
+        }
+        self.recent_searches_save_pending = false;
+        self.recent_searches_close_pending
+            .take()
+            .map_or_else(Task::none, |(window, reason)| {
+                self.begin_close(window, reason)
+            })
     }
 
     pub(crate) fn batch2_recent_searches_retry(&mut self) -> Task<Message> {
@@ -338,7 +389,7 @@ impl Store {
         let path = data.recent_searches_path();
         // One worker at a time: a retry while a worker is active is a
         // no-op, so repeated retries cannot multiply workers.
-        if self.recent_searches_loading {
+        if self.recent_searches_loading || self.recent_searches_file.is_none() {
             return Task::none();
         }
         self.recent_searches_generation = self.recent_searches_generation.wrapping_add(1);
@@ -401,14 +452,19 @@ impl Store {
                 self.recent_searches = history;
             }
             self.recent_searches_unavailable = unavailable;
-            self.recent_searches_file.install(acquire);
+            if let Some(file) = &mut self.recent_searches_file {
+                file.install(acquire);
+            }
         }
         Task::none()
     }
 
     pub(crate) fn batch2_recent_searches_retired(&mut self) -> Task<Message> {
+        let Some(file) = &mut self.recent_searches_file else {
+            return Task::none();
+        };
         self.recent_searches_generation = self.recent_searches_generation.wrapping_add(1);
-        match self.recent_searches_file.retire(&self.recent_searches) {
+        match file.retire(&self.recent_searches) {
             Ok(_identity) => {
                 self.recent_searches_unavailable = None;
                 self.recent_search_refusal = None;
@@ -427,5 +483,90 @@ impl Store {
     pub(crate) fn batch2_library_search_cleared(&mut self) -> Task<Message> {
         self.library_query.clear();
         Self::scroll_geometry_to_top(&self.library_scroll, LIBRARY_LIST_ID)
+    }
+}
+
+fn recent_searches_save_unavailable(file: Option<services::RecentSearchesFile>) -> Message {
+    Message::RecentSearchesSaved(enzui_parent_lease::Handoff::new(
+        services::RecentSearchesSave {
+            file,
+            error: Some(
+                "Recent searches couldn't be saved. Try submitting your search again.".to_owned(),
+            ),
+        },
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn background_recent_search_saves_coalesce_and_defer_close() {
+        let dir = crate::test_scratch::path("recent-search-bg");
+        std::fs::create_dir_all(&dir).expect("create scratch dir");
+        let (mut store, _) = Store::boot_settled_at(dir.clone(), false, None);
+        assert!(store.recent_searches_file.is_some());
+
+        // First submission takes the file authority off-thread.
+        store.search_query = "video".to_owned();
+        let _task1 = store.batch2_search_submitted();
+        assert_eq!(store.recent_searches, vec!["video".to_owned()]);
+        assert!(store.recent_searches_file.is_none());
+        assert!(!store.recent_searches_save_pending);
+
+        // Second submission while the first is in flight coalesces rather than
+        // starting a concurrent writer.
+        store.search_query = "mail".to_owned();
+        let _task2 = store.batch2_search_submitted();
+        assert_eq!(
+            store.recent_searches,
+            vec!["mail".to_owned(), "video".to_owned()]
+        );
+        assert!(store.recent_searches_file.is_none());
+        assert!(store.recent_searches_save_pending);
+
+        // Close requested while saving is deferred until the queued save finishes.
+        let window = iced::window::Id::unique();
+        let _close = store.begin_close(window, enzui_core::portal::CancelReason::ParentClosed);
+        assert!(!store.closing);
+        assert!(store.recent_searches_close_pending.is_some());
+
+        // Settle the first write with a valid file handle: this dispatches the
+        // coalesced write and keeps close deferred.
+        let path = services::recent_searches_path_at(&dir);
+        let file = services::RecentSearchesFile::from_acquire(
+            path.clone(),
+            services::acquire_recent_searches(&path),
+        );
+        let _follow_up = store.batch2_recent_searches_saved(enzui_parent_lease::Handoff::new(
+            services::RecentSearchesSave {
+                file: Some(file),
+                error: None,
+            },
+        ));
+        assert!(store.recent_searches_file.is_none());
+        assert!(!store.recent_searches_save_pending);
+        assert!(!store.closing);
+
+        // Settle the coalesced write (even on error): restores the handle and
+        // enters close cleanly, shutting down the background writer.
+        let file2 = services::RecentSearchesFile::from_acquire(
+            path.clone(),
+            services::acquire_recent_searches(&path),
+        );
+        let _close_task = store.batch2_recent_searches_saved(enzui_parent_lease::Handoff::new(
+            services::RecentSearchesSave {
+                file: Some(file2),
+                error: Some("disk full".to_owned()),
+            },
+        ));
+        assert!(store.recent_searches_file.is_some());
+        assert_eq!(
+            store.recent_searches_save_error.as_deref(),
+            Some("disk full")
+        );
+        assert!(store.closing);
+        assert!(store.recent_searches_writer.is_none());
     }
 }

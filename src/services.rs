@@ -576,6 +576,7 @@ impl RecentSearchesSaveError {
 /// read time and never re-derives one from the pathname; a refused read or a
 /// publication that loses custody permanently blocks automatic saves. Only the
 /// explicit [`retire`](Self::retire) decision establishes a fresh authority.
+#[derive(Debug)]
 pub(crate) struct RecentSearchesFile {
     path: std::path::PathBuf,
     authority: Option<enzui_core::state_authority::StateAuthority>,
@@ -584,6 +585,12 @@ pub(crate) struct RecentSearchesFile {
     /// a retire moves only that exact inode. `None` when no trusted read
     /// identity exists, in which case a retire refuses without mutating a name.
     expected: Option<enzui_core::quarantine::ExpectedSourceIdentity>,
+}
+
+#[derive(Debug)]
+pub(crate) struct RecentSearchesSave {
+    pub file: Option<RecentSearchesFile>,
+    pub error: Option<String>,
 }
 
 impl RecentSearchesFile {

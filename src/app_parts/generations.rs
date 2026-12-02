@@ -71,6 +71,14 @@ impl Store {
         if self.closing_window.is_some() {
             return Task::none();
         }
+        if self.recent_searches_file.is_none() {
+            self.recent_searches_close_pending
+                .get_or_insert((window, reason));
+            return Task::none();
+        }
+        if let Some(mut writer) = self.recent_searches_writer.take() {
+            writer.shutdown();
+        }
         self.closing = true;
         self.closing_window = Some(window);
         self.close_drain_session = None;

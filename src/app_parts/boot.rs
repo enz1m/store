@@ -208,7 +208,10 @@ impl Store {
             library_query: String::new(),
             recent_searches,
             recent_searches_unavailable,
-            recent_searches_file,
+            recent_searches_file: Some(recent_searches_file),
+            recent_searches_writer: None,
+            recent_searches_save_pending: false,
+            recent_searches_close_pending: None,
             recent_searches_generation: 0,
             recent_searches_loading: false,
             search_popup_open: false,
@@ -371,7 +374,9 @@ impl Store {
     /// Whether the recent-search history has no bound publication authority, so
     /// automatic saves are blocked and the search UI must offer retry/retire.
     pub(crate) fn recent_searches_blocked(&self) -> bool {
-        self.recent_searches_file.is_blocked()
+        self.recent_searches_file
+            .as_ref()
+            .is_some_and(services::RecentSearchesFile::is_blocked)
     }
 
     // A clone of the cache-tier capability, or `None` when the cache tier is

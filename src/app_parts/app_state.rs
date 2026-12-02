@@ -146,7 +146,11 @@ pub(crate) struct Store {
     pub recent_searches_unavailable: Option<services::RecentSearchesUnavailable>,
     // The identity-bound publication authority bound to the boot read, never
     // re-derived from the pathname on an automatic save.
-    pub(crate) recent_searches_file: services::RecentSearchesFile,
+    pub(crate) recent_searches_file: Option<services::RecentSearchesFile>,
+    pub(crate) recent_searches_writer: Option<enzui_core::blocking_task::BlockingTaskOwner>,
+    pub(crate) recent_searches_save_pending: bool,
+    pub(crate) recent_searches_close_pending:
+        Option<(iced::window::Id, enzui_core::portal::CancelReason)>,
     // Reload epoch: a reread carries the epoch it was dispatched under and is
     // discarded on completion if the epoch has since advanced.
     pub(crate) recent_searches_generation: u64,
