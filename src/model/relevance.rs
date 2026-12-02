@@ -63,19 +63,9 @@ pub(crate) fn match_tier(entry: &AppEntry, query: &str) -> u32 {
     }
 }
 
-/// Relevance score for a search result. Higher = better match. 0 = no match.
-///
-/// `query` must already be lowercased and trimmed by the caller.
-pub(crate) fn relevance_score(entry: &AppEntry, query: &str) -> u32 {
-    if query.is_empty() {
-        // Empty query: everything matches with a base score so the caller can
-        // apply boosts and sort deterministically.
-        return 50 + verified_boost(entry) + popularity_boost(entry);
-    }
-    match match_tier(entry, query) {
-        0 => 0,
-        base => base + verified_boost(entry) + popularity_boost(entry),
-    }
+/// Add publisher and popularity boosts to a nonzero match tier.
+pub(super) fn relevance_score(entry: &AppEntry, tier: u32) -> u32 {
+    tier + verified_boost(entry) + popularity_boost(entry)
 }
 
 fn verified_boost(entry: &AppEntry) -> u32 {

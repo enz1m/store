@@ -1,7 +1,7 @@
 //! Search and Categories.
 //!
 //! Search matches **names and descriptions** (the user's explicit ask in
-//! #2 \[46\]) via `model::relevance_score`, with icon+label filter chips rather
+//! #2 \[46\]) with icon+label filter chips rather
 //! than filled badges. Results go through the same `virtual_list` the Library
 //! uses, so the 10k+ Flathub catalogue is browsable rather than sliced 8 at a
 //! time as round one did.

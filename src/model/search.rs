@@ -1,6 +1,9 @@
 //! Search filters and row projections.
 
+use super::relevance::{DIRECT_MATCH, match_tier, relevance_score};
 use super::*;
+use std::cmp::Reverse;
+use std::collections::{HashMap, hash_map::Entry};
 
 // Search projection
 // ---------------------------------------------------------------------------
@@ -59,18 +62,13 @@ pub(crate) fn search_rows_from<'a>(
         return Vec::new();
     }
 
-    let mut best = Vec::<((bool, u32), AppEntry)>::new();
-    let mut tiers = std::collections::HashMap::<String, u32>::new();
+    let mut index = HashMap::<&str, usize>::new();
+    let mut best = Vec::<((bool, u32), u32, &AppEntry)>::new();
     for entry in candidates {
-        let score = relevance_score(entry, &q);
-        if score == 0 {
+        let tier = match_tier(entry, &q);
+        if tier == 0 {
             continue;
         }
-        let tier = super::relevance::match_tier(entry, &q);
-        let mut entry = entry.clone();
-        entry.installed = installed_ids.iter().any(|i| i == &entry.id);
-        entry.update_available = updates.iter().any(|u| u == &entry.id);
-
         if filters.verified_only && !entry.has_verified_badge() {
             continue;
         }
@@ -80,41 +78,45 @@ pub(crate) fn search_rows_from<'a>(
         if filters.hide_eol && entry.is_eol {
             continue;
         }
-        if filters.installed_only && !entry.installed {
+        if filters.installed_only && !installed_ids.contains(&entry.id) {
             continue;
         }
 
-        let best_tier = tiers.entry(entry.id.clone()).or_default();
-        *best_tier = (*best_tier).max(tier);
-        let rank = (entry.from_enzimos, score);
-        match best.iter_mut().find(|(_, e)| e.id == entry.id) {
-            Some(slot) if slot.0 < rank => *slot = (rank, entry),
-            Some(_) => {}
-            None => best.push((rank, entry)),
+        let rank = (entry.from_enzimos, relevance_score(entry, tier));
+        match index.entry(entry.id.as_str()) {
+            Entry::Occupied(position) => {
+                let (best_rank, best_tier, best_entry) = &mut best[*position.get()];
+                *best_tier = (*best_tier).max(tier);
+                if *best_rank < rank {
+                    *best_rank = rank;
+                    *best_entry = entry;
+                }
+            }
+            Entry::Vacant(position) => {
+                position.insert(best.len());
+                best.push((rank, tier, entry));
+            }
         }
     }
 
-    // Apps that only mention the term in their description (a how-to naming
-    // another app, say) appear only when nothing names it directly.
-    let tier = |entry: &AppEntry| tiers.get(&entry.id).copied().unwrap_or(0);
-    if best
-        .iter()
-        .any(|(_, entry)| tier(entry) >= super::relevance::DIRECT_MATCH)
-    {
-        best.retain(|(_, entry)| tier(entry) >= super::relevance::DIRECT_MATCH);
+    // Description-only matches appear when nothing names the search term directly.
+    if best.iter().any(|(_, tier, _)| *tier >= DIRECT_MATCH) {
+        best.retain(|(_, tier, _)| *tier >= DIRECT_MATCH);
     }
-    let exact = |entry: &AppEntry| tier(entry) == 100;
-    best.sort_by(|a, b| {
-        exact(&b.1)
-            .cmp(&exact(&a.1))
-            .then_with(|| b.0.cmp(&a.0))
-            .then_with(|| {
-                a.1.name
-                    .to_ascii_lowercase()
-                    .cmp(&b.1.name.to_ascii_lowercase())
-            })
+    best.sort_by_cached_key(|(rank, tier, entry)| {
+        (
+            Reverse((*tier == 100, *rank)),
+            entry.name.to_ascii_lowercase(),
+        )
     });
-    best.into_iter().map(|(_, e)| e).collect()
+    best.into_iter()
+        .map(|(_, _, entry)| {
+            let mut row = entry.clone();
+            row.installed = installed_ids.contains(&row.id);
+            row.update_available = updates.contains(&row.id);
+            row
+        })
+        .collect()
 }
 
 /// Filter borrowed catalogue entries without cloning the complete source.

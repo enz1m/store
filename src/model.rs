@@ -26,7 +26,7 @@ pub(crate) use permissions::PermissionDefault;
 pub(crate) use ratings::{
     content_rating_overall, format_age, verification_icon, verification_label,
 };
-pub(crate) use relevance::{format_installs, relevance_score};
+pub(crate) use relevance::format_installs;
 pub(crate) use remotes::{AddRemoteForm, RemoteConflict, is_valid_remote_url, validate_remote};
 #[cfg(test)]
 pub(crate) use search::search_rows;
