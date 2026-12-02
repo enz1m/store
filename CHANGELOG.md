@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.12 — 2026-12-02
+
+- Search matches more uppercase and lowercase variants in international app names.
+
 ## 0.1.11 — 2026-12-02
 
 - Search results appear faster.
