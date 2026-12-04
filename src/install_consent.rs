@@ -853,8 +853,7 @@ pub(crate) fn present<'a>(
     } else {
         Space::new().into()
     };
-    let actions = row![
-        details,
+    let buttons = row![
         Space::new().width(Length::Fill),
         enz_button(crate::i18n::label("Cancel"), Message::InstallConsentCancel)
             .kind(ButtonKind::Quiet)
@@ -878,6 +877,13 @@ pub(crate) fn present<'a>(
     ]
     .spacing(SpaceToken::Sm.px())
     .align_y(iced::Alignment::Center);
+    // Mobile: a phone-wide sheet can't hold the long details toggle beside Cancel and Install
+    // (they were pushed out of the sheet); it gets a line of its own above them
+    let actions: Element<'a, Message> = if size.width < 480.0 {
+        column![details, buttons].spacing(SpaceToken::Xs.px()).width(Length::Fill).into()
+    } else {
+        row![details, buttons].spacing(SpaceToken::Sm.px()).align_y(iced::Alignment::Center).into()
+    };
     let theme = store.theme_ref();
     let stack = CappedDialogBody::new(
         vec![header.into()],
@@ -885,7 +891,7 @@ pub(crate) fn present<'a>(
             .axis(Axis::Vertical)
             .width(Length::Fill)
             .height(Length::Shrink),
-        vec![actions.into()],
+        vec![actions],
         SpaceToken::Sm.px(),
         (size.height - 40.0).max(160.0),
     );
