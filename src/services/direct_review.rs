@@ -5,7 +5,7 @@
 //! resulting plan has the same `operations[].metadata` and
 //! `permission_additions` shape as a permission-service plan, marked
 //! `"direct": true`. Restrictions chosen in the review become a
-//! `flatpak override --user` written before the install or update starts.
+//! `flatpak override --user` written only after the install or update succeeds.
 
 use super::{FlatpakExecutor, OperationCancellation, ProcessFlatpakExecutor};
 use serde_json::{Map, Value, json};
@@ -348,7 +348,8 @@ pub(crate) fn override_args(
     Ok(Some(args.finish()))
 }
 
-/// Recheck the approved metadata immediately before deploying the reviewed ref.
+/// Recheck the approved metadata immediately before deploying the reviewed ref,
+/// then apply any chosen permission restrictions only after deployment succeeds.
 pub(crate) fn deploy(
     program: &Path,
     review: &super::install_review::ReviewedInstall,
@@ -362,6 +363,7 @@ pub(crate) fn deploy(
         .ok_or("Permission review is missing")?;
     let operation = &plan["operations"][0];
     let reference = app_ref(operation["ref"].as_str().unwrap_or(""), &review.app_id)?;
+    let restrictions = override_args(&review.app_id, &review.changes)?;
     let mut args = crate::flatpak_args::FlatpakArgs::new("remote-info");
     args.options([scope.option(), "--show-metadata"]);
     args.remote(&review.remote)?;
@@ -375,7 +377,6 @@ pub(crate) fn deploy(
             .expect("known review refusal")
             .to_owned());
     }
-    apply_restrictions(program, &review.app_id, &review.changes, cancellation)?;
     let mut args =
         crate::flatpak_args::FlatpakArgs::new(if review.update { "update" } else { "install" });
     args.options([scope.option(), "-y"]);
@@ -383,32 +384,31 @@ pub(crate) fn deploy(
         args.remote(&review.remote)?;
     }
     args.literal_operand(&reference);
-    super::run_flatpak_streaming(program, &args.finish(), &review.app_id, cancellation, sink)
+    super::run_flatpak_streaming(program, &args.finish(), &review.app_id, cancellation, sink)?;
+    if let Some(override_args) = restrictions {
+        // Apply approved restrictions only after deployment succeeds so a
+        // failed or cancelled attempt never leaks overrides or alters overrides
+        // the user already configured. Use a fresh token so a late cancel edge
+        // cannot leave a newly deployed app without its chosen restrictions.
+        apply_restriction_args(program, &override_args, &OperationCancellation::default())?;
+    }
+    Ok(())
 }
 
-/// Write reviewed restrictions as the app's user override with `program`.
-///
-/// # Errors
-///
-/// Returns the Flatpak failure; nothing is installed after a failed write.
-pub(crate) fn apply_restrictions(
+fn apply_restriction_args(
     program: &Path,
-    app_id: &str,
-    changes: &[Value],
+    args: &[String],
     cancellation: &OperationCancellation,
 ) -> Result<(), String> {
-    let Some(args) = override_args(app_id, changes)? else {
-        return Ok(());
-    };
     let output = super::run_bounded_flatpak(
         program,
-        &args,
-        super::ShortReadLimits::for_args(&args),
+        args,
+        super::ShortReadLimits::for_args(args),
         cancellation,
     )?;
     if !output.status.success() {
         return Err(super::FlatpakCommandFailure::from_stderr_bytes(
-            &args,
+            args,
             output.status,
             &output.stderr,
         )
@@ -667,5 +667,204 @@ mod tests {
                 "{refused}"
             );
         }
+    }
+
+    fn reviewed_direct_install(
+        changes: Vec<Value>,
+    ) -> super::super::install_review::ReviewedInstall {
+        let metadata = metadata_json(OLD);
+        super::super::install_review::ReviewedInstall {
+            app_id: "org.test.App".into(),
+            update: false,
+            remote: "flathub".into(),
+            target: Default::default(),
+            token: String::new(),
+            changes,
+            system: false,
+            direct_plan: Some(json!({
+                "direct": true,
+                "action": "install",
+                "remote": {"name": "flathub", "gpg_verify": true},
+                "operations": [{
+                    "type": "install",
+                    "ref": "app/org.test.App/x86_64/stable",
+                    "metadata": metadata,
+                    "remote_identity": {"gpg_verify": true},
+                }],
+            })),
+        }
+    }
+
+    fn write_deploy_fixture(
+        name: &str,
+        install_body: &str,
+    ) -> (std::path::PathBuf, std::path::PathBuf, std::path::PathBuf) {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let dir = crate::test_scratch::path(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create fixture dir");
+        let log = dir.join("calls.log");
+        let override_file = dir.join("org.test.App.override");
+        std::fs::write(&override_file, "[Context]\ndevices=!all;\n")
+            .expect("seed existing user override");
+        let script = dir.join("fake-flatpak");
+        let body = format!(
+            "#!/bin/sh\n\
+printf '%s\\n' \"$*\" >> '{log}'\n\
+case \"$1\" in\n\
+  remote-info)\n\
+    cat <<'META'\n\
+{OLD}META\n\
+    exit 0\n\
+    ;;\n\
+  install)\n\
+    {install_body}\n\
+    ;;\n\
+  override)\n\
+    printf 'shared=!network;\\n' >> '{ovr}'\n\
+    exit 0\n\
+    ;;\n\
+  *)\n\
+    exit 1\n\
+    ;;\n\
+esac\n",
+            log = log.display(),
+            ovr = override_file.display(),
+        );
+        std::fs::write(&script, body).expect("write fake flatpak");
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
+            .expect("chmod fake flatpak");
+        (script, log, override_file)
+    }
+
+    #[test]
+    fn deploy_writes_restrictions_only_after_install_succeeds() {
+        let (script, log, override_file) = write_deploy_fixture(
+            "direct-review-order-ok",
+            "printf 'Installing 1/1... 100%%\\n'; exit 0",
+        );
+        let review = reviewed_direct_install(vec![
+            json!({"category":"shared","value":"network","allow":false}),
+        ]);
+        let cancel = OperationCancellation::default();
+        let mut sink = |_| {};
+        deploy(
+            &script,
+            &review,
+            super::super::MutationScope::USER,
+            &cancel,
+            &mut sink,
+        )
+        .expect("deploy should succeed");
+
+        let calls: Vec<String> = std::fs::read_to_string(&log)
+            .expect("read call log")
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(calls.len(), 3, "calls: {calls:?}");
+        assert!(calls[0].starts_with("remote-info "));
+        assert!(calls[1].starts_with("install "));
+        assert!(calls[2].starts_with("override --user --unshare=network -- org.test.App"));
+
+        let ovr = std::fs::read_to_string(&override_file).expect("read override file");
+        assert!(ovr.contains("devices=!all;"), "pre-existing override kept");
+        assert!(ovr.contains("shared=!network;"), "chosen restriction saved");
+    }
+
+    #[test]
+    fn deploy_skips_overrides_on_failed_install_and_preserves_existing() {
+        let (script, log, override_file) = write_deploy_fixture(
+            "direct-review-failed-install",
+            "printf 'error: network unreachable\\n' >&2; exit 1",
+        );
+        let review = reviewed_direct_install(vec![
+            json!({"category":"shared","value":"network","allow":false}),
+        ]);
+        let cancel = OperationCancellation::default();
+        let mut sink = |_| {};
+        assert!(
+            deploy(
+                &script,
+                &review,
+                super::super::MutationScope::USER,
+                &cancel,
+                &mut sink,
+            )
+            .is_err()
+        );
+
+        let calls = std::fs::read_to_string(&log).expect("read call log");
+        assert!(
+            !calls.lines().any(|line| line.starts_with("override ")),
+            "failed install must never write overrides: {calls}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&override_file).expect("read override file"),
+            "[Context]\ndevices=!all;\n",
+            "pre-existing user overrides must remain untouched"
+        );
+    }
+
+    #[test]
+    fn deploy_skips_overrides_on_cancelled_install_and_preserves_existing() {
+        let (script, log, override_file) = write_deploy_fixture(
+            "direct-review-cancelled-install",
+            "printf 'Installing 1/1... 40%%\\n'; sleep 30; exit 0",
+        );
+        let review = reviewed_direct_install(vec![
+            json!({"category":"shared","value":"network","allow":false}),
+        ]);
+        let cancel = OperationCancellation::default();
+        let cancel_on_progress = cancel.clone();
+        let mut sink = move |_| {
+            cancel_on_progress.cancel();
+        };
+        assert!(
+            deploy(
+                &script,
+                &review,
+                super::super::MutationScope::USER,
+                &cancel,
+                &mut sink,
+            )
+            .is_err()
+        );
+
+        let calls = std::fs::read_to_string(&log).expect("read call log");
+        assert!(
+            !calls.lines().any(|line| line.starts_with("override ")),
+            "cancelled install must never write overrides: {calls}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&override_file).expect("read override file"),
+            "[Context]\ndevices=!all;\n",
+            "pre-existing user overrides must remain untouched"
+        );
+    }
+
+    #[test]
+    fn deploy_rejects_invalid_restrictions_before_install() {
+        let (script, log, _) = write_deploy_fixture("direct-review-invalid-change", "exit 0");
+        let review = reviewed_direct_install(vec![
+            json!({"category":"shared","value":"network","allow":true}),
+        ]);
+        let cancel = OperationCancellation::default();
+        let mut sink = |_| {};
+        assert!(
+            deploy(
+                &script,
+                &review,
+                super::super::MutationScope::USER,
+                &cancel,
+                &mut sink,
+            )
+            .is_err()
+        );
+        assert!(
+            !log.exists(),
+            "invalid restriction must be rejected before invoking flatpak"
+        );
     }
 }
