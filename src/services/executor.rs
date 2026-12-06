@@ -147,8 +147,25 @@ fn translated_route_failure(
     failure: &process::RouteFailure,
     limits: &ShortReadLimits,
 ) -> String {
+    if matches!(failure, process::RouteFailure::Stalled) {
+        return match args.first().map(String::as_str) {
+            Some("install") => crate::i18n::label(
+                "Download stalled with no progress. Check your network connection and try again.",
+            )
+            .to_owned(),
+            Some("update") => crate::i18n::label(
+                "Update stalled with no progress. Check your network connection and try again.",
+            )
+            .to_owned(),
+            _ => crate::i18n::label(
+                "The operation stalled with no progress. Check your network connection and try again.",
+            )
+            .to_owned(),
+        };
+    }
     use process_transport::ProcessErrorKind as Kind;
     let (transport, detail) = match failure {
+        process::RouteFailure::Stalled => unreachable!("handled above"),
         process::RouteFailure::Authority | process::RouteFailure::WorkingDirectory => {
             (TransportFailure::Spawn, None)
         }

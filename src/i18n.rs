@@ -551,6 +551,12 @@ const MESSAGES: &[(&str, &str)] = &[
     ("Remaining updates were not started", "app-remaining-updates-were-not-started-471256"),
     ("Also delete app data", "app-also-delete-app-data-4e9b2a"),
     ("This permanently deletes the app’s saved settings, cache, and data in your home folder.", "app-this-permanently-deletes-the-app-s-saved-settings-cache-and-d-7c3d1f"),
+    ("Download stalled with no progress. Check your network connection and try again.", "app-download-stalled-with-no-progress-check-your-network-connection-3a8e1c"),
+    ("Update stalled with no progress. Check your network connection and try again.", "app-update-stalled-with-no-progress-check-your-network-connection-a-5d2f7a"),
+    ("The operation stalled with no progress. Check your network connection and try again.", "app-the-operation-stalled-with-no-progress-check-your-network-conne-8c1e4b"),
+    ("Couldn’t install {name}", "app-couldn-t-install-name-9b4d12"),
+    ("Couldn’t update {name}", "app-couldn-t-update-name-6a2c85"),
+    ("Couldn’t remove {name}", "app-couldn-t-remove-name-3e7f09"),
 ];
 
 pub(crate) fn count(key: &str, count: usize) -> String {

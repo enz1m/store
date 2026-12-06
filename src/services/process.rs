@@ -74,6 +74,9 @@ pub(crate) enum RouteFailure {
     /// The streaming transport worker thread could not be spawned, so no child
     /// was started.
     WorkerStartFailed,
+    /// The streaming helper made no progress within its stall window and was
+    /// cancelled and reaped cleanly.
+    Stalled,
     /// The transport returned a typed terminal failure.
     Transport(ProcessError),
     /// The streaming worker thread unwound; the transport itself never returns
@@ -237,6 +240,22 @@ pub(crate) fn run_owned_streaming(
     cancellation: &OperationCancellation,
     mut on_chunk: impl FnMut(ProcessOutputChunk),
 ) -> Result<ProcessOutput, RouteFailure> {
+    run_owned_streaming_with_stall(request, cancellation, None, |chunk| {
+        on_chunk(chunk);
+        false
+    })
+}
+
+// Run one helper while draining best-effort output chunks to `on_chunk` on the
+// calling thread. When `stall_timeout` is set, `on_chunk` reports whether the
+// chunk advanced progress; exceeding `stall_timeout` without progress cancels
+// and reaps the helper process group before returning `RouteFailure::Stalled`.
+pub(crate) fn run_owned_streaming_with_stall(
+    request: ProcessRequest,
+    cancellation: &OperationCancellation,
+    stall_timeout: Option<Duration>,
+    mut on_chunk: impl FnMut(ProcessOutputChunk) -> bool,
+) -> Result<ProcessOutput, RouteFailure> {
     let (sender, receiver) = sync_channel::<ProcessOutputChunk>(CHUNK_CHANNEL_CAPACITY);
     let token = CancelToken::new();
     if cancellation.is_cancelled_for_bridge() {
@@ -247,14 +266,26 @@ pub(crate) fn run_owned_streaming(
         .name("flatpak-stream-owner".into())
         .spawn(move || process_transport::run_streaming(request, &worker_token, sender))
         .map_err(|_| RouteFailure::WorkerStartFailed)?;
+    let mut last_progress = std::time::Instant::now();
+    let mut stalled = false;
     let drain = catch_unwind(AssertUnwindSafe(|| {
         loop {
             match receiver.recv_timeout(BRIDGE_POLL_INTERVAL) {
-                Ok(chunk) => on_chunk(chunk),
+                Ok(chunk) => {
+                    if on_chunk(chunk) {
+                        last_progress = std::time::Instant::now();
+                    }
+                }
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
             }
             if cancellation.is_cancelled_for_bridge() {
+                token.cancel(CancelCause::Cancelled);
+            } else if !stalled
+                && let Some(timeout) = stall_timeout
+                && last_progress.elapsed() >= timeout
+            {
+                stalled = true;
                 token.cancel(CancelCause::Cancelled);
             }
         }
@@ -267,7 +298,18 @@ pub(crate) fn run_owned_streaming(
         resume_unwind(payload);
     }
     match worker_result {
-        Ok(result) => result.map_err(RouteFailure::Transport),
+        Ok(Ok(output)) => Ok(output),
+        Ok(Err(error))
+            if stalled
+                && !cancellation.is_cancelled_for_bridge()
+                && matches!(
+                    error.kind(),
+                    process_transport::ProcessErrorKind::Cancelled(_)
+                ) =>
+        {
+            Err(RouteFailure::Stalled)
+        }
+        Ok(Err(error)) => Err(RouteFailure::Transport(error)),
         Err(_) => Err(RouteFailure::WorkerPanicked),
     }
 }

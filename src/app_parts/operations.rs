@@ -136,7 +136,7 @@ impl Store {
                 continue;
             }
             let (title, body) = crate::ui::chrome::failure_copy(
-                format!("{} {} failed", op.kind.verb(), op.name),
+                crate::ui::chrome::operation_failed_title(op.kind, &op.name),
                 Some(error.clone()),
             );
             let mut spec = ToastSpec::new(title)
@@ -144,6 +144,11 @@ impl Store {
                 .coalesce_key(format!("store-operation-failure:{}", op.app_id));
             if let Some(body) = body {
                 spec = spec.description(body);
+            }
+            if matches!(op.kind, OpKind::Install | OpKind::Update)
+                && self.action_authorization(&op.app_id, op.kind).is_allowed()
+            {
+                spec = spec.action_label(crate::i18n::label("Retry"));
             }
             let id = self.toasts.push(spec);
             self.toasted_failures
@@ -165,6 +170,34 @@ impl Store {
                 self.close_recovery_toast = Some((error, self.toasts.push(spec)));
             }
         }
+    }
+
+    pub(crate) fn retry_toasted_failure(
+        &mut self,
+        toast_id: enzui_widgets::toast_host::ToastId,
+    ) -> Task<Message> {
+        let Some((app_id, attempt)) = self
+            .toasted_failures
+            .iter()
+            .find(|(_, _, _, id)| *id == toast_id)
+            .map(|(app_id, attempt, _, _)| (app_id.clone(), *attempt))
+        else {
+            return Task::none();
+        };
+        let Some((name, kind)) = self
+            .operations
+            .iter()
+            .find(|op| op.app_id == app_id && op.attempt == attempt && op.error.is_some())
+            .map(|op| (op.name.clone(), op.kind))
+        else {
+            return Task::none();
+        };
+        if !matches!(kind, OpKind::Install | OpKind::Update) {
+            return Task::none();
+        }
+        self.operations
+            .retain(|op| !(op.app_id == app_id && op.attempt == attempt));
+        self.start_operation(app_id, name, kind)
     }
 
     fn abandon_pending_updates(&mut self) {

@@ -61,7 +61,7 @@ impl OperationCancellation {
 pub(crate) const OUTPUT_LINE_MAX_BYTES: usize = 8 * 1024;
 
 /// Parse a Flatpak progress percentage and its leading phase text, excluding rendered bar glyphs.
-pub(crate) fn parse_flatpak_progress(line: &str) -> Option<(f32, Option<String>)> {
+fn parse_flatpak_progress_sample(line: &str) -> Option<(u32, f32, Option<String>)> {
     // Find the last occurrence of a bare number immediately followed by '%'.
     // This avoids false positives from size strings like "389.0 MB".
     let mut pct_end = None;
@@ -84,7 +84,7 @@ pub(crate) fn parse_flatpak_progress(line: &str) -> Option<(f32, Option<String>)
 
     let phase = extract_phase(line);
 
-    Some((progress, phase))
+    Some((pct, progress, phase))
 }
 
 // Pull the leading "Installing…", "Updating…", "Downloading…" etc. from a
@@ -207,7 +207,7 @@ pub(crate) fn uninstall_streaming(
     sink: ProgressSink<'_>,
 ) -> Result<(), String> {
     let args = uninstall_args(app_id, scope, delete_data)?;
-    run_flatpak_streaming(program, &args, app_id, cancellation, sink)
+    run_flatpak_streaming_with_stall(program, &args, app_id, cancellation, None, sink)
 }
 
 const UNUSED_CLEANUP_DEADLINE: Duration = Duration::from_secs(5 * 60);
@@ -276,16 +276,44 @@ pub(crate) fn remove_unused_user_refs(
 const STREAM_STDOUT_MAX_BYTES: usize = 8 * 1024 * 1024;
 const STREAM_STDERR_MAX_BYTES: usize = 4 * 1024 * 1024;
 const STREAM_DEADLINE: Duration = Duration::from_secs(60 * 60);
+/// Maximum time a direct install or update may go without advancing progress
+/// before it is treated as stalled and its child process group is cleaned up.
+pub(crate) const STREAM_STALL_TIMEOUT: Duration = Duration::from_secs(75);
 
-// Parse one output line into a progress update for `key`, if it carries a
-// percentage.
-fn progress_from_line(line: &[u8], key: &str) -> Option<ProgressUpdate> {
-    let line = String::from_utf8_lossy(line);
-    parse_flatpak_progress(&line).map(|(progress, phase)| ProgressUpdate {
-        app_id: key.to_owned(),
-        progress,
-        message: phase.unwrap_or_else(|| "Working…".to_owned()),
-    })
+#[derive(Default)]
+struct StreamProgressTracker {
+    last_sample: Option<(u32, Option<String>)>,
+    last_status: Option<String>,
+}
+
+impl StreamProgressTracker {
+    // Process one complete stdout line. Returns `(update, made_progress)` where
+    // `made_progress` is true only when the phase/percentage advanced or a new
+    // non-empty status line appeared (not repeated identical lines).
+    fn observe(&mut self, line: &[u8], key: &str) -> (Option<ProgressUpdate>, bool) {
+        let text = String::from_utf8_lossy(line);
+        if let Some((pct, progress, phase)) = parse_flatpak_progress_sample(&text) {
+            let sample = (pct, phase.clone());
+            let advanced = self.last_sample.as_ref() != Some(&sample);
+            if advanced {
+                self.last_sample = Some(sample);
+            }
+            let update = ProgressUpdate {
+                app_id: key.to_owned(),
+                progress,
+                message: phase.unwrap_or_else(|| "Working…".to_owned()),
+            };
+            (Some(update), advanced)
+        } else {
+            let trimmed = text.trim();
+            let advanced =
+                !trimmed.is_empty() && self.last_status.as_deref() != Some(trimmed);
+            if advanced {
+                self.last_status = Some(trimmed.to_owned());
+            }
+            (None, advanced)
+        }
+    }
 }
 
 // Run one mutating command over the framework transport, parsing progress
@@ -297,6 +325,24 @@ pub(crate) fn run_flatpak_streaming(
     args: &[String],
     key: &str,
     cancellation: &OperationCancellation,
+    sink: ProgressSink<'_>,
+) -> Result<(), String> {
+    run_flatpak_streaming_with_stall(
+        program,
+        args,
+        key,
+        cancellation,
+        Some(STREAM_STALL_TIMEOUT),
+        sink,
+    )
+}
+
+pub(crate) fn run_flatpak_streaming_with_stall(
+    program: &Path,
+    args: &[String],
+    key: &str,
+    cancellation: &OperationCancellation,
+    stall_timeout: Option<Duration>,
     sink: ProgressSink<'_>,
 ) -> Result<(), String> {
     let limits = ShortReadLimits {
@@ -319,33 +365,45 @@ pub(crate) fn run_flatpak_streaming(
 
     let mut line: Vec<u8> = Vec::with_capacity(256);
     let mut oversized = false;
-    let output = process::run_owned_streaming(request, cancellation, |chunk| {
-        if chunk.stream != process_transport::OutputStream::Stdout {
-            return;
-        }
-        for &byte in &chunk.bytes {
-            if byte == b'\n' {
-                if !oversized && let Some(update) = progress_from_line(&line, key) {
-                    sink(update);
-                }
-                line.clear();
-                oversized = false;
-            } else if line.len() < OUTPUT_LINE_MAX_BYTES {
-                line.push(byte);
-            } else {
-                oversized = true;
+    let mut tracker = StreamProgressTracker::default();
+    let output = process::run_owned_streaming_with_stall(
+        request,
+        cancellation,
+        stall_timeout,
+        |chunk| {
+            if chunk.stream != process_transport::OutputStream::Stdout {
+                return false;
             }
-        }
-    });
+            let mut made_progress = false;
+            for &byte in &chunk.bytes {
+                if byte == b'\n' || byte == b'\r' {
+                    if !oversized && !line.is_empty() {
+                        let (update, advanced) = tracker.observe(&line, key);
+                        if let Some(update) = update {
+                            sink(update);
+                        }
+                        made_progress |= advanced;
+                    }
+                    line.clear();
+                    oversized = false;
+                } else if line.len() < OUTPUT_LINE_MAX_BYTES {
+                    line.push(byte);
+                } else {
+                    oversized = true;
+                }
+            }
+            made_progress
+        },
+    );
     let output = match output {
         Ok(output) => output,
         Err(failure) => return Err(translated_route_failure(args, &failure, &limits)),
     };
-    if !line.is_empty()
-        && !oversized
-        && let Some(update) = progress_from_line(&line, key)
-    {
-        sink(update);
+    if !line.is_empty() && !oversized {
+        let (update, _) = tracker.observe(&line, key);
+        if let Some(update) = update {
+            sink(update);
+        }
     }
     if !output.status.success() {
         return Err(

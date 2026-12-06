@@ -372,4 +372,70 @@ fn uninstall_confirm_resets_checkbox_after_cancel_and_omits_it_when_system_copy_
     );
 }
 
+#[test]
+fn failed_install_toast_offers_retry_that_restarts_install() {
+    let mut s = browse_store();
+    s.remotes = vec![RemoteInfo {
+        name: "flathub".into(),
+        title: "Flathub".into(),
+        url: "https://dl.flathub.org/repo/".into(),
+        options: "user".into(),
+    }];
+    s.remotes_load = RemoteLoad::Loaded;
+    let id = crate::model::OperationId::new("org.test.Hero", 1);
+    s.operations.push(OperationState::attempt(
+        "org.test.Hero",
+        "HeroApp",
+        OpKind::Install,
+        1,
+    ));
+    let _ = s.update(Message::OperationEvent(crate::flatpak::OpEvent::Finished {
+        id,
+        terminal: crate::flatpak::OperationTerminal::Failed(
+            "Download stalled with no progress. Check your network connection and try again."
+                .into(),
+        ),
+    }));
+
+    assert_eq!(s.toasted_failures.len(), 1);
+    let toast_id = s.toasted_failures[0].3;
+    let toast_nodes = nodes(&s);
+    assert!(
+        toast_nodes.iter().any(|n| {
+            n.semantics
+                .label
+                .as_deref()
+                .is_some_and(|l| l.contains("Couldn’t install HeroApp"))
+        }),
+        "failure toast must show localized install failure title; labels: {:?}",
+        labels(&toast_nodes)
+    );
+    assert!(
+        crate::catalog_tests::render_finds(&s, "Download stalled with no progress"),
+        "failure toast must show stall explanation"
+    );
+    assert_eq!(
+        role_count(&toast_nodes, Role::Button, "Retry"),
+        1,
+        "failure toast must offer Retry action"
+    );
+
+    let _ = s.update(Message::Toast(
+        enzui_widgets::toast_host::ToastEvent::Action(
+            toast_id,
+            crate::i18n::label("Retry").to_owned(),
+        ),
+    ));
+    assert!(
+        s.toasted_failures.is_empty(),
+        "retrying must clear the dismissed failure toast"
+    );
+    assert!(
+        s.install_consent
+            .as_ref()
+            .is_some_and(|c| c.app_id == "org.test.Hero" && c.kind == OpKind::Install),
+        "clicking Retry on a failed install toast must restart the install flow"
+    );
+}
+
 // Test mutations resolve to NO_FLATPAK_PROGRAM so no test can invoke host Flatpak.

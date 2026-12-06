@@ -410,11 +410,20 @@ impl Store {
             Message::CloseRetry => self.batch5_close_retry(),
             Message::CloseKeepOpen => self.batch5_close_keep_open(),
             Message::Toast(event) => {
+                let action_id = match &event {
+                    enzui_widgets::toast_host::ToastEvent::Action(id, _) => Some(*id),
+                    _ => None,
+                };
                 if matches!(event, enzui_widgets::toast_host::ToastEvent::Tick(_)) {
                     // Disarm the delivered wake; the reconcile re-arms what remains.
                     self.toast_expiry = enzui_widgets::toast_host::ToastExpirySchedule::default();
                 }
-                self.toasts.update(event);
+                let acted = self.toasts.update(event);
+                if let Some(id) = action_id
+                    && acted.contains(&id)
+                {
+                    return self.retry_toasted_failure(id);
+                }
                 Task::none()
             }
             Message::DismissCloseFailure => {
