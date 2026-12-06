@@ -190,7 +190,7 @@ wait \"$child\"\n",
     .expect_err("stalled install must fail");
 
     assert!(
-        err.contains("Download stalled with no progress"),
+        err.contains("The download stopped making progress"),
         "expected plain stall error, got: {err}"
     );
     assert!(

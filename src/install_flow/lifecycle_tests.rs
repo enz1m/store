@@ -392,7 +392,7 @@ fn failed_install_toast_offers_retry_that_restarts_install() {
     let _ = s.update(Message::OperationEvent(crate::flatpak::OpEvent::Finished {
         id,
         terminal: crate::flatpak::OperationTerminal::Failed(
-            "Download stalled with no progress. Check your network connection and try again."
+            "The download stopped making progress. Check your network connection and try again."
                 .into(),
         ),
     }));
@@ -411,7 +411,7 @@ fn failed_install_toast_offers_retry_that_restarts_install() {
         labels(&toast_nodes)
     );
     assert!(
-        crate::catalog_tests::render_finds(&s, "Download stalled with no progress"),
+        crate::catalog_tests::render_finds(&s, "The download stopped making progress"),
         "failure toast must show stall explanation"
     );
     assert_eq!(

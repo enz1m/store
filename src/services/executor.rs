@@ -150,15 +150,15 @@ fn translated_route_failure(
     if matches!(failure, process::RouteFailure::Stalled) {
         return match args.first().map(String::as_str) {
             Some("install") => crate::i18n::label(
-                "Download stalled with no progress. Check your network connection and try again.",
+                "The download stopped making progress. Check your network connection and try again.",
             )
             .to_owned(),
             Some("update") => crate::i18n::label(
-                "Update stalled with no progress. Check your network connection and try again.",
+                "The update stopped making progress. Check your network connection and try again.",
             )
             .to_owned(),
             _ => crate::i18n::label(
-                "The operation stalled with no progress. Check your network connection and try again.",
+                "The operation stopped making progress. Check your network connection and try again.",
             )
             .to_owned(),
         };
