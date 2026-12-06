@@ -480,3 +480,5 @@ app-broad-access-requested-4a0818 = Broad access requested
 app-new-in-this-update-d30dbc = New in this update
 app-unused-runtimes-removed-count-068b03 = Unused runtimes removed: { $count }
 app-highlighted-items-can-reach-beyond-the-app-s-sandbox-a3ee82 = Highlighted items can reach beyond the app's sandbox.
+app-also-delete-app-data-4e9b2a = Also delete app data
+app-this-permanently-deletes-the-app-s-saved-settings-cache-and-d-7c3d1f = This permanently deletes the app’s saved settings, cache, and data in your home folder.

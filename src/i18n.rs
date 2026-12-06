@@ -549,6 +549,8 @@ const MESSAGES: &[(&str, &str)] = &[
     ("Programs outside the sandbox", "app-programs-outside-the-sandbox-6df9c9"),
     ("Can access: {} and {count} more.", "app-can-access-and-count-more-e4708e"),
     ("Remaining updates were not started", "app-remaining-updates-were-not-started-471256"),
+    ("Also delete app data", "app-also-delete-app-data-4e9b2a"),
+    ("This permanently deletes the app’s saved settings, cache, and data in your home folder.", "app-this-permanently-deletes-the-app-s-saved-settings-cache-and-d-7c3d1f"),
 ];
 
 pub(crate) fn count(key: &str, count: usize) -> String {

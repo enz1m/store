@@ -163,8 +163,13 @@ impl Store {
         name: String,
     ) -> Task<Message> {
         // The guard: a removal opens a dialog, it does not remove.
+        // Only offer per-user data deletion when removing the last installed copy;
+        // a surviving system copy still uses the user's app data directory.
+        let checkbox = (!self.system_copy_survives_removal(&id)).then(|| {
+            enzui_core::confirm::ConfirmCheckbox::new(crate::i18n::label("Also delete app data"))
+        });
         self.pending_uninstall = Some((id, name));
-        self.confirm_state = enzui_core::confirm::ConfirmState::new(None);
+        self.confirm_state = enzui_core::confirm::ConfirmState::new(checkbox);
         Task::none()
     }
 
@@ -174,14 +179,18 @@ impl Store {
     ) -> Task<Message> {
         match event {
             ConfirmDialogEvent::Resolved(cause) => {
-                // `from_cause` is the single mapping from "how the dialog
-                // ended" to "did the user say yes". Reading the cause
-                // directly here is how a scrim press becomes consent.
-                let confirmed =
-                    enzui_core::confirm::ConfirmDecision::from_cause(cause).is_confirmed();
+                // `snapshot` captures the decision and final checkbox state atomically,
+                // mapping only the explicit affirmative action to confirmation.
+                let state = std::mem::replace(
+                    &mut self.confirm_state,
+                    enzui_core::confirm::ConfirmState::new(None),
+                );
+                let result = state.snapshot(cause);
                 let pending = self.pending_uninstall.take();
-                match (confirmed, pending) {
-                    (true, Some((id, name))) => self.start_operation(id, name, OpKind::Uninstall),
+                match (result.is_confirmed(), pending) {
+                    (true, Some((id, name))) => {
+                        self.start_uninstall(id, name, result.confirmed_and_checked())
+                    }
                     _ => Task::none(),
                 }
             }
@@ -194,7 +203,10 @@ impl Store {
                     None => Task::none(),
                 }
             }
-            ConfirmDialogEvent::CheckboxToggled(_) => Task::none(),
+            ConfirmDialogEvent::CheckboxToggled(checked) => {
+                self.confirm_state.toggle(checked);
+                Task::none()
+            }
         }
     }
 

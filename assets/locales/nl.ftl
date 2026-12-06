@@ -478,3 +478,5 @@ app-broad-access-requested-4a0818 = Uitgebreide toegang gevraagd
 app-new-in-this-update-d30dbc = Nieuw in deze update
 app-unused-runtimes-removed-count-068b03 = Ongebruikte runtimes verwijderd: { $count }
 app-highlighted-items-can-reach-beyond-the-app-s-sandbox-a3ee82 = Gemarkeerde items kunnen buiten de sandbox van de app komen.
+app-also-delete-app-data-4e9b2a = Ook app-gegevens verwijderen
+app-this-permanently-deletes-the-app-s-saved-settings-cache-and-d-7c3d1f = Hiermee worden de opgeslagen instellingen, de cache en de gegevens van deze app in uw persoonlijke map definitief verwijderd.

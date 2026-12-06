@@ -497,3 +497,5 @@ app-broad-access-requested-4a0818 = Żądany jest szeroki dostęp
 app-new-in-this-update-d30dbc = Nowość w tej aktualizacji
 app-unused-runtimes-removed-count-068b03 = Usunięte nieużywane środowiska uruchomieniowe: { $count }
 app-highlighted-items-can-reach-beyond-the-app-s-sandbox-a3ee82 = Wyróżnione elementy mogą wyjść poza piaskownicę aplikacji.
+app-also-delete-app-data-4e9b2a = Usuń również dane aplikacji
+app-this-permanently-deletes-the-app-s-saved-settings-cache-and-d-7c3d1f = Spowoduje to trwałe usunięcie zapisanych ustawień, pamięci podręcznej i danych tej aplikacji w folderze domowym.

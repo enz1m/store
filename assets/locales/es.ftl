@@ -480,3 +480,5 @@ app-broad-access-requested-4a0818 = Se solicita acceso amplio
 app-new-in-this-update-d30dbc = Nuevo en esta actualización
 app-unused-runtimes-removed-count-068b03 = Entornos de ejecución sin uso eliminados: { $count }
 app-highlighted-items-can-reach-beyond-the-app-s-sandbox-a3ee82 = Los elementos resaltados pueden llegar más allá del entorno aislado de la app.
+app-also-delete-app-data-4e9b2a = Eliminar también los datos de la aplicación
+app-this-permanently-deletes-the-app-s-saved-settings-cache-and-d-7c3d1f = Esto elimina de forma permanente los ajustes guardados, la caché y los datos de la aplicación en tu carpeta personal.

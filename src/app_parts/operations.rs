@@ -208,6 +208,25 @@ impl Store {
         name: String,
         kind: OpKind,
     ) -> Task<Message> {
+        self.start_operation_inner(app_id, name, kind, false)
+    }
+
+    pub(crate) fn start_uninstall(
+        &mut self,
+        app_id: String,
+        name: String,
+        delete_data: bool,
+    ) -> Task<Message> {
+        self.start_operation_inner(app_id, name, OpKind::Uninstall, delete_data)
+    }
+
+    fn start_operation_inner(
+        &mut self,
+        app_id: String,
+        name: String,
+        kind: OpKind,
+        delete_data: bool,
+    ) -> Task<Message> {
         if self
             .operations
             .iter()
@@ -260,6 +279,7 @@ impl Store {
                 name,
                 kind,
                 scope,
+                delete_data: delete_data && kind == OpKind::Uninstall,
                 reviewed_install,
             },
             self.flatpak_program.clone(),

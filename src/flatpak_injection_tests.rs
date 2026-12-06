@@ -212,7 +212,25 @@ fn every_flatpak_effect_boundary_rejects_invalid_app_id_before_execution() {
         invalid
     );
     assert_eq!(
-        services::uninstall_streaming(never_spawn, "--reset", scope, &cancellation, &mut sink),
+        services::uninstall_streaming(
+            never_spawn,
+            "--reset",
+            scope,
+            false,
+            &cancellation,
+            &mut sink
+        ),
+        invalid
+    );
+    assert_eq!(
+        services::uninstall_streaming(
+            never_spawn,
+            "--reset",
+            scope,
+            true,
+            &cancellation,
+            &mut sink
+        ),
         invalid
     );
 }

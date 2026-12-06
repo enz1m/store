@@ -478,3 +478,5 @@ app-broad-access-requested-4a0818 = Accès étendu demandé
 app-new-in-this-update-d30dbc = Nouveau dans cette mise à jour
 app-unused-runtimes-removed-count-068b03 = Environnements d’exécution inutilisés supprimés : { $count }
 app-highlighted-items-can-reach-beyond-the-app-s-sandbox-a3ee82 = Les éléments mis en évidence peuvent accéder au-delà du bac à sable de l’app.
+app-also-delete-app-data-4e9b2a = Supprimer aussi les données de l’application
+app-this-permanently-deletes-the-app-s-saved-settings-cache-and-d-7c3d1f = Cela supprime définitivement les réglages enregistrés, le cache et les données de l’application dans votre dossier personnel.

@@ -478,3 +478,5 @@ app-broad-access-requested-4a0818 = Omfattande åtkomst begärs
 app-new-in-this-update-d30dbc = Nytt i den här uppdateringen
 app-unused-runtimes-removed-count-068b03 = Oanvända körmiljöer borttagna: { $count }
 app-highlighted-items-can-reach-beyond-the-app-s-sandbox-a3ee82 = Markerade objekt kan nå utanför appens sandlåda.
+app-also-delete-app-data-4e9b2a = Ta även bort appdata
+app-this-permanently-deletes-the-app-s-saved-settings-cache-and-d-7c3d1f = Detta tar permanent bort appens sparade inställningar, cache och data i din hemmapp.

@@ -478,3 +478,5 @@ app-broad-access-requested-4a0818 = Széles körű hozzáférést kér
 app-new-in-this-update-d30dbc = Új ebben a frissítésben
 app-unused-runtimes-removed-count-068b03 = Eltávolított, nem használt futtatókörnyezetek: { $count }
 app-highlighted-items-can-reach-beyond-the-app-s-sandbox-a3ee82 = A kiemelt elemekkel az alkalmazás túlléphet a homokozóján.
+app-also-delete-app-data-4e9b2a = Az alkalmazás adatainak törlése is
+app-this-permanently-deletes-the-app-s-saved-settings-cache-and-d-7c3d1f = Ez véglegesen törli az alkalmazás mentett beállításait, gyorsítótárát és adatait a Saját mappából.

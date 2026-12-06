@@ -31,6 +31,8 @@ pub(crate) struct Operation {
     pub kind: OpKind,
     /// The parsed installation scope; unknown or unsupported scopes are refused before spawning a worker.
     pub scope: services::MutationScope,
+    /// When removing an app, also delete its per-user data directory (`--delete-data`).
+    pub delete_data: bool,
     pub(crate) reviewed_install: Option<services::install_review::ReviewedInstall>,
 }
 
@@ -190,6 +192,7 @@ fn operation_stream(
             name: _,
             kind,
             scope,
+            delete_data,
             reviewed_install,
         } = op;
         let progress_cancellation = worker_cancellation.clone();
@@ -255,6 +258,7 @@ fn operation_stream(
                 &program,
                 &id.app_id,
                 scope,
+                delete_data,
                 &worker_cancellation,
                 &mut sink,
             )

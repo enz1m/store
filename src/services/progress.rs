@@ -179,6 +179,22 @@ pub(crate) fn update_streaming(
     run_flatpak_streaming(program, &args, key, cancellation, sink)
 }
 
+/// Construct arguments for `flatpak uninstall`, optionally passing `--delete-data`.
+pub(crate) fn uninstall_args(
+    app_id: &str,
+    scope: MutationScope,
+    delete_data: bool,
+) -> Result<Vec<String>, String> {
+    let mut args = crate::flatpak_args::FlatpakArgs::new("uninstall");
+    if delete_data {
+        args.options([scope.option(), "-y", "--delete-data"]);
+    } else {
+        args.options([scope.option(), "-y"]);
+    }
+    args.app_id(app_id)?;
+    Ok(args.finish())
+}
+
 /// Streaming uninstall. Uninstall emits far fewer progress lines than an
 /// install, but routing it through the same path means the Activity section
 /// shows one uniform row shape for every operation kind.
@@ -186,10 +202,11 @@ pub(crate) fn uninstall_streaming(
     program: &Path,
     app_id: &str,
     scope: MutationScope,
+    delete_data: bool,
     cancellation: &OperationCancellation,
     sink: ProgressSink<'_>,
 ) -> Result<(), String> {
-    let args = mutation_args("uninstall", Some(app_id), scope)?;
+    let args = uninstall_args(app_id, scope, delete_data)?;
     run_flatpak_streaming(program, &args, app_id, cancellation, sink)
 }
 
