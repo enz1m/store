@@ -60,31 +60,244 @@ impl OperationCancellation {
 
 pub(crate) const OUTPUT_LINE_MAX_BYTES: usize = 8 * 1024;
 
-/// Parse a Flatpak progress percentage and its leading phase text, excluding rendered bar glyphs.
-fn parse_flatpak_progress_sample(line: &str) -> Option<(u32, f32, Option<String>)> {
-    // Find the last occurrence of a bare number immediately followed by '%'.
-    // This avoids false positives from size strings like "389.0 MB".
-    let mut pct_end = None;
-    let chars: Vec<char> = line.chars().collect();
-    for (i, &ch) in chars.iter().enumerate() {
-        if ch == '%' && i > 0 && chars[i - 1].is_ascii_digit() {
-            pct_end = Some(i);
+/// Parsed transfer rate with its half-ULP display rounding bound (in bytes/sec).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct TransferRate {
+    bytes_per_sec: f64,
+    half_step_bps: f64,
+}
+
+impl TransferRate {
+    fn is_positive(self) -> bool {
+        self.bytes_per_sec > 0.0
+    }
+
+    // Flatpak prints `transferred / elapsed` truncated to whole bytes before
+    // rounding it for display, so the true average lies within one byte above
+    // the display rounding interval.
+    fn min_bps(self) -> f64 {
+        (self.bytes_per_sec - self.half_step_bps).max(0.0)
+    }
+
+    fn max_bps(self) -> f64 {
+        self.bytes_per_sec + self.half_step_bps + 1.0
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct ProgressSample {
+    /// Percentage scaled by 10_000 (e.g., `8%` -> `80_000`, `8.25%` -> `82_500`).
+    percent_ten_thousandths: u32,
+    /// Leading phase text before the bar or columns (e.g., `"Installing 1/7…"`).
+    phase: Option<String>,
+    /// Explicit transferred byte count (e.g., from `"12.4 MB/147.8 MB"`), if present.
+    downloaded_bytes: Option<u64>,
+    /// Transfer rate in bytes/sec with display rounding bound (e.g., `"9.9 kB/s"`).
+    rate: Option<TransferRate>,
+}
+
+impl ProgressSample {
+    fn progress(&self) -> f32 {
+        (self.percent_ten_thousandths as f32 / 1_000_000.0).clamp(0.0, 1.0)
+    }
+}
+
+fn byte_unit_multiplier(unit: &str) -> Option<f64> {
+    match unit.to_ascii_lowercase().as_str() {
+        "b" | "byte" | "bytes" => Some(1.0),
+        "kb" => Some(1_000.0),
+        "kib" => Some(1_024.0),
+        "mb" => Some(1_000_000.0),
+        "mib" => Some(1_048_576.0),
+        "gb" => Some(1_000_000_000.0),
+        "gib" => Some(1_073_741_824.0),
+        "tb" => Some(1_000_000_000_000.0),
+        "tib" => Some(1_099_511_627_776.0),
+        _ => None,
+    }
+}
+
+fn parse_byte_amount(num_str: &str, unit: &str) -> Option<u64> {
+    let mult = byte_unit_multiplier(unit)?;
+    let value: f64 = num_str.parse().ok()?;
+    if !value.is_finite() || value < 0.0 {
+        return None;
+    }
+    if value == 0.0 {
+        return Some(0);
+    }
+    let scaled = value * mult;
+    if !scaled.is_finite() || scaled > u64::MAX as f64 {
+        return None;
+    }
+    Some((scaled.round() as u64).max(1))
+}
+
+fn parse_transfer_rate_value(num_str: &str, unit: &str) -> Option<TransferRate> {
+    let mult = byte_unit_multiplier(unit)?;
+    let value: f64 = num_str.parse().ok()?;
+    if !value.is_finite() || value < 0.0 {
+        return None;
+    }
+    let frac_digits = num_str
+        .split_once('.')
+        .map_or(0_i32, |(_, frac)| frac.len().min(6) as i32);
+    let step = mult / 10_f64.powi(frac_digits);
+    Some(TransferRate {
+        bytes_per_sec: value * mult,
+        half_step_bps: 0.5 * step,
+    })
+}
+
+/// Split a token like `"9.9\u{00a0}kB"` or `"12.4MB"` into `(number, unit)` if valid.
+fn split_number_and_unit(raw: &str) -> Option<(&str, &str)> {
+    let s = raw.trim().trim_start_matches('(').trim_end_matches(')');
+    let bytes = s.as_bytes();
+    let mut num_end = 0;
+    let mut seen_digit = false;
+    let mut seen_dot = false;
+    while num_end < bytes.len() {
+        match bytes[num_end] {
+            b'0'..=b'9' => {
+                seen_digit = true;
+                num_end += 1;
+            }
+            b'.' if !seen_dot => {
+                seen_dot = true;
+                num_end += 1;
+            }
+            _ => break,
         }
     }
-    let pct_pos = pct_end?;
+    if !seen_digit {
+        return None;
+    }
+    let num = &s[..num_end];
+    let unit = s[num_end..].trim();
+    if unit.is_empty() {
+        return None;
+    }
+    Some((num, unit))
+}
 
-    // Walk backwards from the digit before '%' to capture the full integer.
-    let mut start = pct_pos - 1;
-    while start > 0 && chars[start - 1].is_ascii_digit() {
+/// Parse a transfer rate such as `"9.9\u{00a0}kB/s"`, `"1.4 MB/s"`, or `"0 bytes/s"`.
+fn parse_transfer_rate(text: &str) -> Option<TransferRate> {
+    // Tokenize on any Unicode whitespace (including NBSP `\u{00a0}` used by GLib `g_format_size`).
+    let tokens: Vec<&str> = text.split_whitespace().collect();
+    for (idx, token) in tokens.iter().enumerate() {
+        let cleaned = token.trim_matches(|ch: char| matches!(ch, '(' | ')' | ',' | ';'));
+        let Some(before_slash) = cleaned.strip_suffix("/s").or_else(|| cleaned.strip_suffix("/S"))
+        else {
+            continue;
+        };
+        if let Some((num, unit)) = split_number_and_unit(before_slash)
+            && let Some(rate) = parse_transfer_rate_value(num, unit)
+        {
+            return Some(rate);
+        }
+        if idx > 0 {
+            let prev = tokens[idx - 1].trim_matches(|ch: char| matches!(ch, '(' | ')' | ',' | ';'));
+            if let Some(rate) = parse_transfer_rate_value(prev, before_slash) {
+                return Some(rate);
+            }
+        }
+    }
+    None
+}
+
+/// Parse an explicit downloaded byte count from `<amount>/<total>` (e.g., `"12.4 MB/147.8 MB"`).
+fn parse_downloaded_bytes(text: &str) -> Option<u64> {
+    for (slash_pos, _) in text.match_indices('/') {
+        let after = text[slash_pos + 1..].trim_start();
+        // Exclude transfer rates (`/s`) and require a numeric total or `(estimating)`.
+        if after.starts_with('s') || after.starts_with('S') {
+            continue;
+        }
+        let valid_rhs = after
+            .chars()
+            .next()
+            .is_some_and(|ch| ch.is_ascii_digit() || ch == '(');
+        if !valid_rhs {
+            continue;
+        }
+        let before = text[..slash_pos].trim_end();
+        let tokens: Vec<&str> = before.split_whitespace().collect();
+        let Some(&last) = tokens.last() else {
+            continue;
+        };
+        let last_clean = last.trim_matches(|ch: char| matches!(ch, '(' | ')' | ',' | ':'));
+        if let Some((num, unit)) = split_number_and_unit(last_clean)
+            && let Some(bytes) = parse_byte_amount(num, unit)
+        {
+            return Some(bytes);
+        }
+        if tokens.len() >= 2 {
+            let prev = tokens[tokens.len() - 2]
+                .trim_matches(|ch: char| matches!(ch, '(' | ')' | ',' | ':'));
+            if let Some(bytes) = parse_byte_amount(prev, last_clean) {
+                return Some(bytes);
+            }
+        }
+    }
+    None
+}
+
+/// Parse a Flatpak progress line, capturing percentage (integer or fractional),
+/// phase text, downloaded bytes, and transfer rate.
+fn parse_flatpak_progress_sample(line: &str) -> Option<ProgressSample> {
+    // Find the last occurrence of a number (integer or decimal) immediately followed by '%'.
+    // This avoids false positives from size strings like "389.0 MB".
+    let chars: Vec<(usize, char)> = line.char_indices().collect();
+    let mut pct_idx = None;
+    for (i, &(_, ch)) in chars.iter().enumerate() {
+        if ch == '%' && i > 0 && chars[i - 1].1.is_ascii_digit() {
+            pct_idx = Some(i);
+        }
+    }
+    let pct_i = pct_idx?;
+
+    let mut start = pct_i - 1;
+    while start > 0 && chars[start - 1].1.is_ascii_digit() {
         start -= 1;
     }
-    let num_str: String = chars[start..pct_pos].iter().collect();
-    let pct: u32 = num_str.parse().ok()?;
-    let progress = (pct as f32 / 100.0).clamp(0.0, 1.0);
+    // Include an optional decimal point and integer part (e.g. `8.5%`, `12.75%`).
+    let mut dot_pos = None;
+    if start >= 2 && chars[start - 1].1 == '.' && chars[start - 2].1.is_ascii_digit() {
+        dot_pos = Some(start - 1);
+        start -= 2;
+        while start > 0 && chars[start - 1].1.is_ascii_digit() {
+            start -= 1;
+        }
+    }
 
+    let percent_ten_thousandths = if let Some(dot) = dot_pos {
+        let whole_str: String = chars[start..dot].iter().map(|(_, ch)| ch).collect();
+        let frac_str: String = chars[dot + 1..pct_i].iter().map(|(_, ch)| ch).collect();
+        let whole: u32 = whole_str.parse().ok()?;
+        let mut frac_scaled: u32 = 0;
+        let mut place: u32 = 1_000;
+        for ch in frac_str.chars().take(4) {
+            frac_scaled += ch.to_digit(10)? * place;
+            place /= 10;
+        }
+        whole.checked_mul(10_000)?.checked_add(frac_scaled)?
+    } else {
+        let num_str: String = chars[start..pct_i].iter().map(|(_, ch)| ch).collect();
+        let whole: u32 = num_str.parse().ok()?;
+        whole.checked_mul(10_000)?
+    };
+
+    let after_pct = &line[chars[pct_i].0 + 1..];
     let phase = extract_phase(line);
+    let downloaded_bytes = parse_downloaded_bytes(after_pct).or_else(|| parse_downloaded_bytes(line));
+    let rate = parse_transfer_rate(after_pct);
 
-    Some((pct, progress, phase))
+    Some(ProgressSample {
+        percent_ten_thousandths,
+        phase,
+        downloaded_bytes,
+        rate,
+    })
 }
 
 // Pull the leading "Installing…", "Updating…", "Downloading…" etc. from a
@@ -280,39 +493,142 @@ const STREAM_DEADLINE: Duration = Duration::from_secs(60 * 60);
 /// before it is treated as stalled and its child process group is cleaned up.
 pub(crate) const STREAM_STALL_TIMEOUT: Duration = Duration::from_secs(75);
 
-#[derive(Default)]
+// Flatpak truncates its rate clock to whole seconds and a line can arrive late,
+// so two samples this far apart may share one elapsed value.
+const RATE_CLOCK_SLACK_SECS: f64 = 1.5;
+// Flatpak backdates an OCI pull's rate clock by two seconds.
+const RATE_ORIGIN_BACKDATE_SECS: f64 = 2.0;
+const RATE_HISTORY_MAX: usize = 256;
+
+#[derive(Clone, Copy)]
+struct RatePoint {
+    // An upper bound: the rate clock cannot start before the process.
+    max_elapsed_secs: f64,
+    max_bps: f64,
+}
+
+// Flatpak shows the cumulative average `transferred / elapsed` from a clock
+// that starts at an unknown time, so a later rate proves new bytes only when no
+// clock origin and no display rounding lets both samples share one total.
+fn rate_proves_new_bytes(earlier: RatePoint, later: TransferRate, gap_secs: f64) -> bool {
+    let min_gap = (gap_secs - RATE_CLOCK_SLACK_SECS).max(0.0);
+    later.min_bps() * (earlier.max_elapsed_secs + min_gap)
+        > earlier.max_bps * earlier.max_elapsed_secs
+}
+
 struct StreamProgressTracker {
-    last_sample: Option<(u32, Option<String>)>,
+    started: std::time::Instant,
+    last_line: Option<String>,
     last_status: Option<String>,
+    active_phase: Option<String>,
+    percent_high_water: u32,
+    downloaded_high_water: u64,
+    // Samples in the active phase since progress was last proven.
+    rate_history: Vec<RatePoint>,
 }
 
 impl StreamProgressTracker {
-    // Process one complete stdout line. Returns `(update, made_progress)` where
-    // `made_progress` is true only when the phase/percentage advanced or a new
-    // non-empty status line appeared (not repeated identical lines).
+    fn new(started: std::time::Instant) -> Self {
+        Self {
+            started,
+            last_line: None,
+            last_status: None,
+            active_phase: None,
+            percent_high_water: 0,
+            downloaded_high_water: 0,
+            rate_history: Vec::new(),
+        }
+    }
+
+    fn enter_phase(&mut self, phase: Option<String>) -> bool {
+        if phase.is_none() || self.active_phase == phase {
+            return false;
+        }
+        self.active_phase = phase;
+        self.percent_high_water = 0;
+        self.downloaded_high_water = 0;
+        self.rate_history.clear();
+        true
+    }
+
+    fn max_elapsed_secs(&self, now: std::time::Instant) -> f64 {
+        now.saturating_duration_since(self.started).as_secs_f64() + RATE_ORIGIN_BACKDATE_SECS
+    }
+
     fn observe(&mut self, line: &[u8], key: &str) -> (Option<ProgressUpdate>, bool) {
+        self.observe_at(line, key, std::time::Instant::now())
+    }
+
+    // `made_progress` is true only when the line proves the operation moved
+    // since progress was last proven. Flatpak draws the bar from the integer
+    // percentage at a width that can change on its own, so it is not evidence.
+    fn observe_at(
+        &mut self,
+        line: &[u8],
+        key: &str,
+        now: std::time::Instant,
+    ) -> (Option<ProgressUpdate>, bool) {
         let text = String::from_utf8_lossy(line);
-        if let Some((pct, progress, phase)) = parse_flatpak_progress_sample(&text) {
-            let sample = (pct, phase.clone());
-            let advanced = self.last_sample.as_ref() != Some(&sample);
-            if advanced {
-                self.last_sample = Some(sample);
-            }
-            let update = ProgressUpdate {
-                app_id: key.to_owned(),
-                progress,
-                message: phase.unwrap_or_else(|| "Working…".to_owned()),
-            };
-            (Some(update), advanced)
-        } else {
-            let trimmed = text.trim();
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            return (None, false);
+        }
+        let identical = self.last_line.as_deref() == Some(trimmed);
+        if !identical {
+            self.last_line = Some(trimmed.to_owned());
+        }
+        let Some(sample) = parse_flatpak_progress_sample(trimmed) else {
+            let zero_rate = parse_transfer_rate(trimmed).is_some_and(|rate| !rate.is_positive());
             let advanced =
-                !trimmed.is_empty() && self.last_status.as_deref() != Some(trimmed);
+                !identical && !zero_rate && self.last_status.as_deref() != Some(trimmed);
             if advanced {
+                self.enter_phase(extract_phase(trimmed));
                 self.last_status = Some(trimmed.to_owned());
             }
-            (None, advanced)
+            return (None, advanced);
+        };
+        let update = ProgressUpdate {
+            app_id: key.to_owned(),
+            progress: sample.progress(),
+            message: sample
+                .phase
+                .clone()
+                .unwrap_or_else(|| "Working…".to_owned()),
+        };
+        let zero_rate = sample.rate.is_some_and(|rate| !rate.is_positive());
+        let new_phase = self.enter_phase(sample.phase.clone());
+        let max_elapsed_secs = self.max_elapsed_secs(now);
+        let advanced = !zero_rate
+            && (new_phase
+                || sample.percent_ten_thousandths > self.percent_high_water
+                || sample
+                    .downloaded_bytes
+                    .is_some_and(|bytes| bytes > self.downloaded_high_water)
+                || sample.rate.is_some_and(|rate| {
+                    self.rate_history.iter().any(|earlier| {
+                        rate_proves_new_bytes(
+                            *earlier,
+                            rate,
+                            max_elapsed_secs - earlier.max_elapsed_secs,
+                        )
+                    })
+                }));
+        if advanced {
+            self.percent_high_water = self.percent_high_water.max(sample.percent_ten_thousandths);
+            self.downloaded_high_water = self
+                .downloaded_high_water
+                .max(sample.downloaded_bytes.unwrap_or(0));
+            self.rate_history.clear();
         }
+        if let Some(rate) = sample.rate
+            && self.rate_history.len() < RATE_HISTORY_MAX
+        {
+            self.rate_history.push(RatePoint {
+                max_elapsed_secs,
+                max_bps: rate.max_bps(),
+            });
+        }
+        (Some(update), advanced)
     }
 }
 
@@ -365,7 +681,7 @@ pub(crate) fn run_flatpak_streaming_with_stall(
 
     let mut line: Vec<u8> = Vec::with_capacity(256);
     let mut oversized = false;
-    let mut tracker = StreamProgressTracker::default();
+    let mut tracker = StreamProgressTracker::new(std::time::Instant::now());
     let output = process::run_owned_streaming_with_stall(
         request,
         cancellation,
