@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.15 — 2026-12-07
+
+- When you remove an app, you can now choose to delete its data too. Stalled installs are detected and can be retried, and slow downloads are no longer cut off.
+
 ## 0.1.12 — 2026-12-02
 
 - Search matches more uppercase and lowercase variants in international app names.

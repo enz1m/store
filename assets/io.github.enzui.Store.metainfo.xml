@@ -31,6 +31,9 @@
   <icon type="stock">io.github.enzui.Store</icon>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.15" date="2026-12-07">
+      <description><p>When you remove an app, you can now choose to delete its data too. Stalled installs are detected and can be retried, and slow downloads are no longer cut off.</p></description>
+    </release>
     <release version="0.1.14" date="2026-12-02">
       <description><p>Store stays responsive while saving recent searches.</p></description>
     </release>
