@@ -108,14 +108,7 @@ pub(crate) fn settle_fixture_now(store: &mut Store, hero_env: Option<String>) {
     }
 
     let hero_state = featured_image::fixture_hero_state(hero_env.as_deref());
-    let ids: Vec<String> = store
-        .catalog
-        .popular
-        .iter()
-        .take(3)
-        .map(|entry| entry.id.clone())
-        .collect();
-    for id in ids {
+    for id in store.current_featured_ids() {
         store.featured_images.insert(id, hero_state.clone());
     }
 }

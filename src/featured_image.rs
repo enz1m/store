@@ -91,6 +91,57 @@ pub(crate) fn load(cache_root: PathBuf, app_id: String) -> HeroImageOutcome {
     }
 }
 
+/// Load an enzimOS app's banner screenshot from the URL its catalogue
+/// listing already validated against the repository's media directory.
+pub(crate) fn load_enzimos(cache_root: PathBuf, app_id: String, url: String) -> HeroImageOutcome {
+    let loaded = load_url_with(
+        &app_id,
+        &url,
+        CurlTransport::new(),
+        service_config(),
+        &cache_root,
+    );
+    HeroImageOutcome {
+        app_id,
+        brand: None,
+        result: loaded.result.map(trim_transparent_margins),
+    }
+}
+
+/// The enzimOS apps the Discover banner presents, in order.
+pub(crate) const ENZIMOS_FEATURED_ORDER: [&str; 7] = [
+    "io.github.enzui.Text",
+    "io.github.enzui.Files",
+    "org.enzimos.Photos",
+    "io.github.enzui.Music",
+    "io.github.enzui.Mail",
+    "io.github.enzui.Calendar",
+    "org.enzim.Browser",
+];
+
+/// Banner colours (light, dark) for enzimOS apps, taken from each icon's
+/// main colour, since the enzimOS catalogue declares no AppStream branding.
+pub(crate) fn enzimos_brand(app_id: &str) -> Option<([u8; 3], [u8; 3])> {
+    let pair = match app_id {
+        "io.github.enzui.Text" => ([0xDC, 0xE6, 0xFF], [0x1F, 0x2F, 0x5C]),
+        "io.github.enzui.Files" => ([0xFF, 0xE6, 0xBD], [0x5A, 0x3A, 0x0C]),
+        "org.enzimos.Photos" => ([0xFB, 0xDD, 0xEB], [0x5C, 0x21, 0x41]),
+        "io.github.enzui.Music" => ([0xED, 0xE6, 0xD3], [0x2E, 0x2A, 0x22]),
+        "io.github.enzui.Mail" => ([0xD3, 0xEC, 0xFC], [0x0F, 0x3E, 0x5C]),
+        "io.github.enzui.Calendar" => ([0xFD, 0xDC, 0xDC], [0x5E, 0x1C, 0x1E]),
+        "org.enzim.Browser" => ([0xD5, 0xEE, 0xE4], [0x16, 0x45, 0x36]),
+        "io.enz.Messages" => ([0xD7, 0xF3, 0xDE], [0x17, 0x4A, 0x26]),
+        "io.github.enzui.Reader" => ([0xF5, 0xDF, 0xD3], [0x55, 0x29, 0x1A]),
+        "io.github.enzui.Remote" => ([0xCD, 0xEE, 0xEE], [0x0F, 0x44, 0x45]),
+        "io.github.enzui.TaskManager" => ([0xE5, 0xDE, 0xFA], [0x33, 0x27, 0x5E]),
+        "io.github.enzui.Terminal" => ([0xDF, 0xE6, 0xE2], [0x1E, 0x2A, 0x25]),
+        "io.github.enzui.Video" => ([0xE3, 0xE5, 0xEA], [0x25, 0x28, 0x2E]),
+        "org.enzimos.Calculator" => ([0xF3, 0xE3, 0xC6], [0x4A, 0x36, 0x14]),
+        _ => return None,
+    };
+    Some(pair)
+}
+
 /// The screenshot width the banner asks for.
 const BANNER_SHOT_WIDTH: i32 = 1248;
 

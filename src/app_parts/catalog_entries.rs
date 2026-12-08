@@ -100,23 +100,7 @@ impl Store {
         self.catalog_error = load.error;
         self.enrich_installed();
 
-        // Pages outside the current three are retired — cached handle, retry
-        // queue and attempt generation — so the memory bound holds and a load
-        // still in flight for a dropped page cannot revive it.
-        let current = self.current_featured_ids();
-        self.featured_images
-            .retain(|app_id, _| current.iter().any(|id| id == app_id));
-        self.featured_generations
-            .retain(|app_id, _| current.iter().any(|id| id == app_id));
-        self.featured_deferred
-            .retain(|app_id| current.iter().any(|id| id == app_id));
-        if self
-            .featured_page
-            .as_ref()
-            .is_some_and(|page| !current.iter().any(|id| id == page.as_str()))
-        {
-            self.featured_page = None;
-        }
+        self.retire_stale_featured();
     }
 
     pub(crate) fn apply_catalog_load(&mut self, load: catalog::CatalogLoad) -> Task<Message> {

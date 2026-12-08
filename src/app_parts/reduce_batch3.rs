@@ -51,9 +51,8 @@ impl Store {
         &mut self,
         page: enzui_core::paging::PageId,
     ) -> Task<Message> {
-        let app_id = page.as_str().to_owned();
         self.featured_page = Some(page);
-        self.ensure_featured_image(app_id)
+        self.ensure_initial_featured_image()
     }
 
     pub(crate) fn batch3_featured_image_loaded(
@@ -250,12 +249,16 @@ impl Store {
                     self.installed_known = true;
                     self.enrich_installed();
                     self.apply_pending_update_scan();
+                    self.retire_stale_featured();
+                    let featured = self.ensure_initial_featured_image();
                     if self.search_popup_open {
                         return Task::batch([
+                            featured,
                             self.refresh_search_popup(),
                             self.pump_deferred_owned_read(),
                         ]);
                     }
+                    return Task::batch([featured, self.pump_deferred_owned_read()]);
                 }
                 Err(error) => self.last_error = Some(error),
             }
@@ -420,10 +423,16 @@ impl Store {
         };
         self.enzimos_apps = apps;
         self.enrich_installed();
+        // Banner pages settled before their listing arrived retry with its
+        // artwork.
+        self.featured_images
+            .retain(|_, state| !matches!(state, featured_image::HeroImageState::Unavailable(_)));
+        self.retire_stale_featured();
+        let featured = self.ensure_initial_featured_image();
         if self.search_popup_open {
-            self.refresh_search_popup()
+            Task::batch([featured, self.refresh_search_popup()])
         } else {
-            Task::none()
+            featured
         }
     }
 }

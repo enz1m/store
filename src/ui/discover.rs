@@ -1,5 +1,9 @@
 //! Discover landing page with a featured carousel and responsive collections.
 //!
+//! The carousel leads the page and features enzimOS apps, or Flathub's
+//! leading apps where no enzimOS repository lists any. The full enzimOS
+//! section follows it, then Flathub's collections.
+//!
 //! Each featured page is a banner in the app's brand colour (Flathub's
 //! AppStream `branding`, or an accent wash without one): identity on the
 //! left with the Install button under the name and summary, and the top of a
@@ -307,6 +311,49 @@ fn banner_install<'a>(
     brand: Option<([u8; 3], [u8; 3])>,
     palette: &enzui_theme::Palette,
 ) -> Element<'a, Message> {
+    banner_button(
+        crate::i18n::label("Install"),
+        Some("download"),
+        Message::InstallRequested(entry.id.clone(), entry.name.clone()),
+        brand,
+        palette,
+    )
+    .aria_label(crate::i18n::format(
+        crate::i18n::localizer(),
+        "Install {}",
+        &[("arg0", &entry.name)],
+    ))
+    .into_element()
+}
+
+/// The banner's Open control for an installed app, styled like Install.
+fn banner_open<'a>(
+    store: &Store,
+    entry: &crate::services::AppEntry,
+    brand: Option<([u8; 3], [u8; 3])>,
+    palette: &enzui_theme::Palette,
+) -> Element<'a, Message> {
+    banner_button(
+        crate::i18n::label("Open"),
+        None,
+        Message::LaunchInstalled(entry.id.clone()),
+        brand,
+        palette,
+    )
+    .enabled(
+        store.launching_app.is_none()
+            && store.installed_scope(&entry.id) != crate::services::InstallScope::Unknown,
+    )
+    .into_element()
+}
+
+fn banner_button<'a>(
+    label: &'static str,
+    icon: Option<&'static str>,
+    message: Message,
+    brand: Option<([u8; 3], [u8; 3])>,
+    palette: &enzui_theme::Palette,
+) -> enzui_widgets::button::EnzButton<'a, Message> {
     let fill = banner_fill_for(palette, brand);
     let ink = enzui_theme::Palette::ink_on(fill);
     let toward_fill = |amount: f32| iced::Color {
@@ -322,21 +369,15 @@ fn banner_install<'a>(
     tokens.primary_fg = fill;
     tokens.primary_border = iced::Color::TRANSPARENT;
     tokens.primary_border_width = 0.0;
-    enz_button(
-        crate::i18n::label("Install"),
-        Message::InstallRequested(entry.id.clone(), entry.name.clone()),
-    )
-    .kind(ButtonKind::Primary)
-    .size(ButtonSize::Lg)
-    .icon("download")
-    .icon_position(ButtonIconPosition::Leading)
-    .tokens(tokens)
-    .aria_label(crate::i18n::format(
-        crate::i18n::localizer(),
-        "Install {}",
-        &[("arg0", &entry.name)],
-    ))
-    .into_element()
+    let button = enz_button(label, message)
+        .kind(ButtonKind::Primary)
+        .size(ButtonSize::Lg)
+        .min_width(FEATURED_ACTION_WIDTH)
+        .tokens(tokens);
+    match icon {
+        Some(icon) => button.icon(icon).icon_position(ButtonIconPosition::Leading),
+        None => button,
+    }
 }
 
 /// A label with its icon, in the banner's ink.
@@ -380,7 +421,9 @@ fn featured_panel<'a>(
     let mut facts = row![]
         .spacing(SpaceToken::Lg.px())
         .align_y(Alignment::Center);
-    if entry.verified {
+    if entry.from_enzimos {
+        facts = facts.push(banner_fact("package", "enzim Apps".to_owned(), brand));
+    } else if entry.verified {
         facts = facts.push(banner_fact(
             "badge-check",
             crate::i18n::label("Verified").to_owned(),
@@ -401,7 +444,7 @@ fn featured_panel<'a>(
             // visible in the slot the button occupied.
             chrome::operation_slot(op, Length::Fixed(FEATURED_ACTION_WIDTH), true)
         } else if entry.installed {
-            banner_fact("check", crate::i18n::label("Installed").to_owned(), brand)
+            banner_open(store, entry, brand, palette)
         } else {
             // Featured installation requires a source repository this build can mutate.
             match repositories.authorization(&entry.origin).refusal() {
@@ -519,7 +562,7 @@ const FEATURED_ICON_PX: f32 = 64.0;
 // App IDs preserve featured selection across catalog reordering.
 fn featured_carousel<'a>(
     store: &'a Store,
-    entries: &'a [crate::services::AppEntry],
+    entries: &[&'a crate::services::AppEntry],
     selected: Option<PageId>,
     density: RowDensity,
     width: f32,
@@ -527,6 +570,7 @@ fn featured_carousel<'a>(
     let stage_height = featured_stage_height(width, density.shows_installs());
     let pages: Vec<CarouselPage<'a, Message>> = entries
         .iter()
+        .copied()
         .map(|entry| {
             let lead_state = store.featured_image_state(&entry.id);
             let brand = store.featured_brand(&entry.id);
@@ -665,8 +709,14 @@ fn app_grid<'a>(
         .into()
 }
 
-// Reuse the cached ranking instead of sorting the catalog in each view.
-fn featured_entries(store: &Store) -> &[crate::services::AppEntry] {
+// enzimOS apps lead the banner; Flathub's leading apps stand in where no
+// enzimOS repository is configured. Reuse the cached ranking instead of
+// sorting the catalog in each view.
+fn featured_entries(store: &Store) -> Vec<&crate::services::AppEntry> {
+    let enzimos = store.enzimos_featured_entries();
+    if !enzimos.is_empty() {
+        return enzimos;
+    }
     let popular = store.popular_rows();
     let source = if !popular.is_empty() {
         popular
@@ -675,7 +725,7 @@ fn featured_entries(store: &Store) -> &[crate::services::AppEntry] {
     } else {
         &store.catalog.new
     };
-    &source[..source.len().min(FEATURED_CAP)]
+    source.iter().take(FEATURED_CAP).collect()
 }
 
 // Expanded collections are unfiltered because the featured feed is no longer visible.
@@ -829,8 +879,33 @@ pub(crate) fn view<'a>(store: &'a Store, width: f32) -> Element<'a, Message> {
         (CollectionKind::RecentlyAdded, &store.catalog.new),
         (CollectionKind::RecentlyUpdated, &store.catalog.updated),
     ];
-    let mut first_section = official.is_empty();
-    if !first_section {
+    // The banner leads the page, then enzimOS apps, then everything else.
+    let featured = featured_entries(store);
+    // The carousel supplies its own gap, so the section after it adds none.
+    let mut first_section = true;
+    let mut carousel_index = None;
+    if !featured.is_empty() {
+        carousel_index = Some(body.len());
+        body.push(featured_carousel(
+            store,
+            &featured,
+            store.featured_page.clone(),
+            density,
+            width,
+        ));
+        // The carousel already provides most of the gap below it.
+        body.push(
+            Space::new()
+                .height(Length::Fixed(SpaceToken::Sm.px()))
+                .into(),
+        );
+    }
+    shown_ids.extend(featured.iter().map(|entry| entry.id.as_str()));
+    // The enzimOS section lists every enzimOS app, banner pages included.
+    if !official.is_empty() {
+        if !first_section {
+            body.push(Space::new().height(Length::Fixed(SECTION_GAP.px())).into());
+        }
         let grid = app_grid(
             "enzimos",
             official.iter().copied(),
@@ -851,29 +926,8 @@ pub(crate) fn view<'a>(store: &'a Store, width: f32) -> Element<'a, Message> {
             .spacing(SpaceToken::Sm.px())
             .into(),
         );
+        first_section = false;
     }
-    let featured = featured_entries(store);
-    let mut carousel_index = None;
-    if !featured.is_empty() {
-        if !first_section {
-            body.push(Space::new().height(Length::Fixed(SECTION_GAP.px())).into());
-        }
-        carousel_index = Some(body.len());
-        body.push(featured_carousel(
-            store,
-            featured,
-            store.featured_page.clone(),
-            density,
-            width,
-        ));
-        // The carousel already provides most of the gap below it.
-        body.push(
-            Space::new()
-                .height(Length::Fixed(SpaceToken::Sm.px()))
-                .into(),
-        );
-    }
-    shown_ids.extend(featured.iter().map(|entry| entry.id.as_str()));
 
     for (kind, items) in sections {
         if let Some(section) = collection_section(
