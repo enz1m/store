@@ -28,8 +28,7 @@ pub(crate) struct FlathubCollectionHit {
     pub description: String,
     #[serde(default, deserialize_with = "deserialize_optional_string")]
     pub developer_name: String,
-    #[serde(default)]
-    #[allow(dead_code, reason = "Retain the deserialized upstream API wire shape")]
+    #[serde(default, deserialize_with = "deserialize_optional_string")]
     pub project_license: String,
     #[serde(default, deserialize_with = "deserialize_optional_string")]
     pub icon: String,
@@ -143,7 +142,11 @@ pub(crate) struct FlathubAppInfo {
 pub(crate) struct FlathubBrandColor {
     #[serde(default, deserialize_with = "deserialize_optional_string")]
     pub value: String,
-    #[serde(default, rename = "type", deserialize_with = "deserialize_optional_string")]
+    #[serde(
+        default,
+        rename = "type",
+        deserialize_with = "deserialize_optional_string"
+    )]
     pub kind: String,
     #[serde(default, deserialize_with = "deserialize_optional_string")]
     pub scheme_preference: String,
@@ -181,7 +184,11 @@ fn parse_hex_rgb(value: &str) -> Option<[u8; 3]> {
     }
     let channel = |s: &str| u8::from_str_radix(s, 16).ok();
     match hex.len() {
-        6 => Some([channel(&hex[0..2])?, channel(&hex[2..4])?, channel(&hex[4..6])?]),
+        6 => Some([
+            channel(&hex[0..2])?,
+            channel(&hex[2..4])?,
+            channel(&hex[4..6])?,
+        ]),
         3 => {
             let c = |i: usize| channel(&hex[i..=i]).map(|v| v * 17);
             Some([c(0)?, c(1)?, c(2)?])
@@ -455,5 +462,4 @@ mod app_info_tests {
         assert_eq!(info.name, "Firefox");
         assert_eq!(info.brand_colors(), None);
     }
-
 }

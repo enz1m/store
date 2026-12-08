@@ -390,6 +390,7 @@ pub(crate) fn hit_to_entry(hit: &FlathubCollectionHit) -> Option<AppEntry> {
         publisher: hit.developer_name.clone(),
         origin: "flathub".to_owned(),
         verified: hit.verification_verified,
+        license: hit.project_license.clone(),
         downloads: hit.installs_last_month,
         icon_url: hit.icon.clone(),
         // Normalise main-category to lowercase so filters can match on

@@ -45,7 +45,6 @@ const FOSS_LICENSE_PREFIXES: &[&str] = &[
     "ISC",
     "LGPL",
     "LIBPNG",
-    "LICENSEREF-", // Treat custom refs as FOSS by default; noted as "unknown" via UI hint.
     "MIT",
     "MPL",
     "MS-PL",
@@ -92,9 +91,11 @@ pub(crate) fn classify_license(spdx: &str) -> LicenseKind {
     }
     let all_foss = atoms.iter().all(|atom| {
         let up = atom.to_ascii_uppercase();
-        FOSS_LICENSE_PREFIXES
-            .iter()
-            .any(|prefix| up.starts_with(prefix))
+        !up.starts_with("CC-BY-NC")
+            && !up.starts_with("CC-BY-ND")
+            && FOSS_LICENSE_PREFIXES
+                .iter()
+                .any(|prefix| up.starts_with(prefix))
     });
     if all_foss {
         LicenseKind::Foss

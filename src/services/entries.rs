@@ -49,9 +49,6 @@ pub(crate) struct AppEntry {
     #[serde(skip)]
     pub enzimos_detail: Option<std::sync::Arc<DetailContext>>,
     /// SPDX license expression (e.g. `"GPL-3.0-or-later"`, `"Proprietary"`).
-    /// Populated for detail-page apps (from the appstream endpoint) and left
-    /// empty on collection hits — the tile shows "—" until the per-app fetch
-    /// resolves.
     pub license: String,
     /// Unknown catalogue support status defaults to false.
     pub is_eol: bool,

@@ -23,20 +23,6 @@ impl SearchFilters {
     }
 }
 
-/// Is the SPDX expression a free/open-source licence?
-///
-/// Deliberately conservative: an **empty** licence string is unknown, not
-/// proprietary, and "FOSS only" must not silently hide every app whose
-/// appstream fetch has not landed yet. Unknown passes the filter; only an
-/// explicit `LicenseRef-proprietary` / `Proprietary` is excluded.
-pub(crate) fn is_foss(license: &str) -> bool {
-    let l = license.trim().to_ascii_lowercase();
-    if l.is_empty() {
-        return true;
-    }
-    !(l.contains("proprietary") || l.contains("licenseref-proprietary"))
-}
-
 /// Rank and deduplicate test-owned candidates by app ID, retaining the highest-scoring copy.
 #[cfg(test)]
 pub(crate) fn search_rows(
@@ -72,7 +58,10 @@ pub(crate) fn search_rows_from<'a>(
         if filters.verified_only && !entry.has_verified_badge() {
             continue;
         }
-        if filters.foss_only && !is_foss(&entry.license) {
+        if filters.foss_only
+            && crate::services::classify_license(&entry.license)
+                != crate::services::LicenseKind::Foss
+        {
             continue;
         }
         if filters.hide_eol && entry.is_eol {

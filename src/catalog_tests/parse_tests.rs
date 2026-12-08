@@ -47,3 +47,40 @@ fn hostile_parse_over_warm_cache_uses_one_stale_surface_via_reducer() {
     assert!(!render_finds(&store, INVALID_DOCUMENT_SUMMARY));
     assert_dump_has_no_parser_detail(&dump, "warm-cache-parse");
 }
+
+#[test]
+fn open_source_filter_keeps_catalogue_licenses_across_cache_loads() {
+    use crate::services::AppEntry;
+
+    let (cache, _) = memory_cache();
+    let source = HttpCatalogSource::with_transport(|_| {
+        Ok(r#"{"hits":[
+            {"app_id":"com.example.Closed","name":"Example Closed","project_license":"LicenseRef-proprietary"},
+            {"app_id":"com.example.Open","name":"Example Open","project_license":"MIT"},
+            {"app_id":"com.example.Unknown","name":"Example Unknown","project_license":null}
+        ],"page":1,"totalPages":1,"totalHits":3}"#
+        .into())
+    });
+    let warm = crate::load_catalog_cached(&source, 1_000, Some(&cache), None, false);
+    assert_eq!(warm.index.len(), 3);
+    let load = crate::load_catalog_cached(&source, 1_001, Some(&cache), None, false);
+    assert_eq!(load.requests, 0);
+    let mut store = discover_after_load(load);
+    let _ = store.update(Message::SearchInput("Example".into()));
+    assert_eq!(store.rows().len(), 3);
+    let _ = store.update(Message::ToggleFossOnly);
+    let rows = store.rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].id, "com.example.Open");
+
+    store.enzimos_apps = vec![AppEntry {
+        id: "com.example.Closed".into(),
+        name: "Example Closed".into(),
+        from_enzimos: true,
+        ..AppEntry::default()
+    }];
+    store.refresh_projection();
+    let rows = store.rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].id, "com.example.Open");
+}
