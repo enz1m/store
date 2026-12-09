@@ -57,6 +57,7 @@ pub(crate) fn hash_entries(entries: &[AppEntry]) -> u64 {
             icon_url,
             icon_image,
             license,
+            downloads_extra_data,
             is_eol,
             category,
             install_scope,
@@ -86,6 +87,7 @@ pub(crate) fn hash_entries(entries: &[AppEntry]) -> u64 {
         icon_url.hash(&mut h);
         icon_image.is_some().hash(&mut h);
         license.hash(&mut h);
+        downloads_extra_data.hash(&mut h);
         is_eol.hash(&mut h);
         category.hash(&mut h);
         // Scope changes alter row controls and must invalidate their projection.

@@ -1083,6 +1083,7 @@ dependencies = [
  "enzui-theme",
  "enzui-wayland",
  "enzui-widgets",
+ "flate2",
  "iced",
  "iced_renderer",
  "iced_test",
@@ -1090,6 +1091,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]

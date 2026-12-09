@@ -4,6 +4,8 @@
 pub(crate) const CATALOG_BODY_MAX_BYTES: usize = 24 * 1024 * 1024;
 /// Maximum retained response bytes for the all-app ODRS ratings table.
 pub(crate) const RATINGS_BODY_MAX_BYTES: usize = 16 * 1024 * 1024;
+/// Maximum retained response bytes for a compressed repository summary.
+pub(crate) const REPO_SUMMARY_BODY_MAX_BYTES: usize = 16 * 1024 * 1024;
 /// Maximum retained response bytes for one app's metadata, stats, or status.
 pub(crate) const PER_APP_BODY_MAX_BYTES: usize = 2 * 1024 * 1024;
 const HTTP_CONNECT_DEADLINE_MS: u64 = 10_000;
@@ -13,12 +15,14 @@ const BULK_TOTAL_DEADLINE_MS: u64 = 120_000;
 const FLATHUB_ORIGIN_HOST: &str = "flathub.org";
 const ENZIMOS_ORIGIN_HOST: &str = "flatpak.enzim.dev";
 const ODRS_ORIGIN_HOST: &str = "odrs.gnome.org";
+const FLATHUB_REPO_ORIGIN_HOST: &str = "dl.flathub.org";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MetadataRoute {
     Catalogue,
     EnzimosCatalogue,
     Ratings,
+    RepoSummary,
     Appstream,
     Verification,
     Stats,
@@ -29,6 +33,7 @@ impl MetadataRoute {
         match self {
             Self::Catalogue => CATALOG_BODY_MAX_BYTES,
             Self::Ratings => RATINGS_BODY_MAX_BYTES,
+            Self::RepoSummary => REPO_SUMMARY_BODY_MAX_BYTES,
             Self::Appstream | Self::Verification | Self::Stats | Self::EnzimosCatalogue => {
                 PER_APP_BODY_MAX_BYTES
             }
@@ -41,6 +46,7 @@ impl MetadataRoute {
                 FLATHUB_ORIGIN_HOST
             }
             Self::Ratings => ODRS_ORIGIN_HOST,
+            Self::RepoSummary => FLATHUB_REPO_ORIGIN_HOST,
             Self::EnzimosCatalogue => ENZIMOS_ORIGIN_HOST,
         }
     }
@@ -62,7 +68,7 @@ impl MetadataRoute {
             // finish in 10 s on slower links; the 10 s idle read timeout still
             // catches stalls.
             total_timeout_ms: match self {
-                Self::Catalogue | Self::Ratings => BULK_TOTAL_DEADLINE_MS,
+                Self::Catalogue | Self::Ratings | Self::RepoSummary => BULK_TOTAL_DEADLINE_MS,
                 _ => HTTP_TOTAL_DEADLINE_MS,
             },
         }

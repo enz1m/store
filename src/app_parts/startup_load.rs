@@ -365,7 +365,7 @@ pub(crate) fn load_catalog_cached_with_hydrator(
         load.cache_load_error = cache_load_error;
         return load;
     }
-    let mut load = match ingest_catalog_into(source, now, cache, &|| false) {
+    let mut load = match ingest_catalog_into(source, now, cache, &cached, &|| false) {
         Ok(mut load) => {
             hydrate_visible_icons(&mut load.index, icons, &|| false);
             load
@@ -446,7 +446,7 @@ pub(crate) fn refresh_catalog_with_source(
         eprintln!("catalog cache {:?}: {summary}", cache_read.kind);
     }
     let cache_load_error = cache_read.user_summary;
-    let mut load = match ingest_catalog_into(source, now, cache, is_cancelled) {
+    let mut load = match ingest_catalog_into(source, now, cache, &cache_read.index, is_cancelled) {
         Ok(load) => load,
         Err(err) => {
             let mut cached = cache_read.index;
@@ -465,9 +465,13 @@ pub(crate) fn ingest_catalog_into(
     source: &dyn catalog::CatalogSource,
     now: u64,
     cache: Option<&enzui_core::persist::Store<catalog::CatalogIndex>>,
+    previous: &catalog::CatalogIndex,
     is_cancelled: &dyn Fn() -> bool,
 ) -> Result<catalog::CatalogLoad, catalog::IngestError> {
-    let report = catalog::ingest_cancellable(source, now, is_cancelled)?;
+    let mut report = catalog::ingest_cancellable(source, now, is_cancelled)?;
+    // A summary outage keeps the last good marks; the saved index stays
+    // stale, so the next load reads the summary again.
+    report.index.carry_extra_data_from(previous);
     let requests = report.requests;
     if is_cancelled() {
         return Err(catalog::IngestError {
@@ -476,6 +480,8 @@ pub(crate) fn ingest_catalog_into(
         });
     }
     let mut load = catalog::CatalogLoad::fresh(report.index, requests);
+    // Discover offers the stale banner's retry until the summary is read.
+    load.stale = load.index.extra_data_pending();
     if let Some(store) = cache
         && let Err(error) = store.save_blocking(&load.index)
     {

@@ -77,7 +77,10 @@ impl Store {
             // catalogue a newer refresh is resolving.
             return Task::none();
         }
-        let icons = if !load.stale && load.error.is_none() && !load.index.is_empty() {
+        // A catalogue fetched now but pending its summary still needs icons;
+        // only a cached one has them already.
+        let fetched = !load.stale || load.index.extra_data_pending();
+        let icons = if fetched && load.error.is_none() && !load.index.is_empty() {
             self.dispatch_catalog_icons(generation, &load.index)
         } else {
             Task::none()

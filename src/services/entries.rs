@@ -50,6 +50,9 @@ pub(crate) struct AppEntry {
     pub enzimos_detail: Option<std::sync::Arc<DetailContext>>,
     /// SPDX license expression (e.g. `"GPL-3.0-or-later"`, `"Proprietary"`).
     pub license: String,
+    /// Flathub's metadata downloads extra data at install time, files the
+    /// repository neither builds nor hosts.
+    pub downloads_extra_data: bool,
     /// Unknown catalogue support status defaults to false.
     pub is_eol: bool,
     /// Lowercase Freedesktop main category, empty when unknown.

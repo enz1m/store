@@ -3,6 +3,7 @@ include!("flathub/verification.rs");
 include!("flathub/ratings.rs");
 include!("flathub/detail_types.rs");
 include!("flathub/license.rs");
+include!("flathub/repo_summary.rs");
 include!("flathub/oars.rs");
 include!("flathub/status_fetch.rs");
 include!("flathub/detail_fetch.rs");
@@ -146,6 +147,16 @@ fn run_metadata_transport(
     cancellation: &dyn Fn() -> bool,
     transport: &dyn MetadataTransport,
 ) -> Result<String, HttpFetchError> {
+    let body = run_metadata_transport_bytes(url, route, cancellation, transport)?;
+    String::from_utf8(body).map_err(|_| HttpFetchError::InvalidUtf8)
+}
+
+fn run_metadata_transport_bytes(
+    url: &str,
+    route: MetadataRoute,
+    cancellation: &dyn Fn() -> bool,
+    transport: &dyn MetadataTransport,
+) -> Result<Vec<u8>, HttpFetchError> {
     if cancellation() {
         return Err(HttpFetchError::Cancelled);
     }
@@ -164,7 +175,7 @@ fn run_metadata_transport(
             received: response.body.len(),
         });
     }
-    String::from_utf8(response.body).map_err(|_| HttpFetchError::InvalidUtf8)
+    Ok(response.body)
 }
 
 fn run_metadata_cancellable(
@@ -361,6 +372,19 @@ pub(crate) fn http_get_cancellable(
     run_metadata_transport(
         url,
         MetadataRoute::Catalogue,
+        is_cancelled,
+        &FrameworkMetadataTransport,
+    )
+}
+
+/// GET one file of Flathub's repository summary.
+pub(crate) fn repo_summary_get_cancellable(
+    url: &str,
+    is_cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<u8>, HttpFetchError> {
+    run_metadata_transport_bytes(
+        url,
+        MetadataRoute::RepoSummary,
         is_cancelled,
         &FrameworkMetadataTransport,
     )

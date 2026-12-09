@@ -57,21 +57,30 @@ fn open_source_filter_keeps_catalogue_licenses_across_cache_loads() {
         Ok(r#"{"hits":[
             {"app_id":"com.example.Closed","name":"Example Closed","project_license":"LicenseRef-proprietary"},
             {"app_id":"com.example.Open","name":"Example Open","project_license":"MIT"},
-            {"app_id":"com.example.Unknown","name":"Example Unknown","project_license":null}
-        ],"page":1,"totalPages":1,"totalHits":3}"#
+            {"app_id":"com.example.Unknown","name":"Example Unknown","project_license":null},
+            {"app_id":"com.example.Classpath","name":"Example Classpath","project_license":"GPL-2.0-only WITH Classpath-exception-2.0"},
+            {"app_id":"com.example.Dual","name":"Example Dual","project_license":"LicenseRef-proprietary OR MIT"}
+        ],"page":1,"totalPages":1,"totalHits":5}"#
         .into())
     });
     let warm = crate::load_catalog_cached(&source, 1_000, Some(&cache), None, false);
-    assert_eq!(warm.index.len(), 3);
+    assert_eq!(warm.index.len(), 5);
     let load = crate::load_catalog_cached(&source, 1_001, Some(&cache), None, false);
     assert_eq!(load.requests, 0);
     let mut store = discover_after_load(load);
     let _ = store.update(Message::SearchInput("Example".into()));
-    assert_eq!(store.rows().len(), 3);
+    assert_eq!(store.rows().len(), 5);
     let _ = store.update(Message::ToggleFossOnly);
-    let rows = store.rows();
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].id, "com.example.Open");
+    let mut ids: Vec<_> = store.rows().iter().map(|row| row.id.clone()).collect();
+    ids.sort();
+    assert_eq!(
+        ids,
+        [
+            "com.example.Classpath",
+            "com.example.Dual",
+            "com.example.Open"
+        ]
+    );
 
     store.enzimos_apps = vec![AppEntry {
         id: "com.example.Closed".into(),
@@ -80,7 +89,252 @@ fn open_source_filter_keeps_catalogue_licenses_across_cache_loads() {
         ..AppEntry::default()
     }];
     store.refresh_projection();
-    let rows = store.rows();
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].id, "com.example.Open");
+    assert!(
+        store
+            .rows()
+            .iter()
+            .all(|row| row.id != "com.example.Closed")
+    );
+}
+
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[derive(Clone, Copy)]
+enum Summary {
+    Good,
+    Down,
+    // Seven bytes short, with an index naming the shortened file's digest.
+    Truncated,
+}
+
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+const PAYLOAD_HITS: &str = r#"
+    {"app_id":"org.example.Downloads","name":"Example Downloads","project_license":"MIT"},
+    {"app_id":"org.example.Open","name":"Example Open","project_license":"MIT"},
+    {"app_id":"org.pjbroad.EternallandsClient","name":"Example Bundled","project_license":"QPL-1.0"},
+    {"app_id":"org.bluej.BlueJ","name":"Example Classpath","project_license":"GPL-2.0-only WITH Classpath-exception-2.0"}"#;
+
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+fn payload_source_with(hits: &'static str, total: u32, summary: Summary) -> HttpCatalogSource {
+    HttpCatalogSource::with_transport(move |_| {
+        Ok(format!(
+            r#"{{"hits":[{hits}],"page":1,"totalPages":1,"totalHits":{total}}}"#
+        ))
+    })
+    .with_repo_transport(move |url| {
+        let index = url.ends_with("/summary.idx");
+        Ok(match summary {
+            Summary::Down => {
+                return Err(crate::services::HttpFetchError::Transport {
+                    code: "dns",
+                    backend_code: None,
+                });
+            }
+            Summary::Good if index => {
+                include_bytes!("../../tests/fixtures/repo-summary/summary.idx").to_vec()
+            }
+            Summary::Good => {
+                include_bytes!("../../tests/fixtures/repo-summary/sub-summary.gz").to_vec()
+            }
+            Summary::Truncated if index => {
+                include_bytes!("../../tests/fixtures/repo-summary/truncated-summary.idx").to_vec()
+            }
+            Summary::Truncated => {
+                include_bytes!("../../tests/fixtures/repo-summary/truncated-sub-summary.gz")
+                    .to_vec()
+            }
+        })
+    })
+}
+
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+fn payload_source(summary: Summary) -> HttpCatalogSource {
+    payload_source_with(PAYLOAD_HITS, 4, summary)
+}
+
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+fn open_source_ids(load: CatalogLoad) -> Vec<String> {
+    let mut store = discover_after_load(load);
+    let _ = store.update(Message::SearchInput("Example".into()));
+    let _ = store.update(Message::ToggleFossOnly);
+    let mut ids: Vec<_> = store.rows().iter().map(|row| row.id.clone()).collect();
+    ids.sort();
+    ids
+}
+
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+const WITHOUT_PAYLOADS: [&str; 2] = ["org.bluej.BlueJ", "org.example.Open"];
+
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[test]
+fn open_source_filter_drops_packages_with_proprietary_payloads() {
+    let (cache, _) = memory_cache();
+    let load = crate::load_catalog_cached(
+        &payload_source(Summary::Good),
+        1_000,
+        Some(&cache),
+        None,
+        false,
+    );
+    assert_eq!(
+        load.requests, 6,
+        "one page, three rails and two summary files"
+    );
+    assert!(!load.stale);
+    assert_eq!(open_source_ids(load), WITHOUT_PAYLOADS);
+
+    let warm = crate::load_catalog_cached(
+        &payload_source(Summary::Good),
+        1_001,
+        Some(&cache),
+        None,
+        false,
+    );
+    assert_eq!(warm.requests, 0);
+    assert_eq!(
+        open_source_ids(warm),
+        WITHOUT_PAYLOADS,
+        "the cached catalogue keeps the extra-data marks"
+    );
+}
+
+// A failed or unusable summary keeps the last good marks, leaves the saved
+// index pending so the next load reads the summary again, and shows Discover's
+// stale banner until it does.
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+fn assert_unusable_summary_keeps_the_last_marks(failure: Summary) {
+    let (cache, _) = memory_cache();
+    let good = crate::load_catalog_cached(
+        &payload_source(Summary::Good),
+        1_000,
+        Some(&cache),
+        None,
+        false,
+    );
+    assert!(!good.index.extra_data_pending());
+
+    let outage = crate::refresh_catalog_with_source(
+        &payload_source(failure),
+        1_001,
+        Some(&cache),
+        None,
+        false,
+        &|| false,
+    );
+    assert!(outage.index.extra_data_pending());
+    assert!(outage.stale);
+    assert!(discover_after_load(outage.clone()).catalog_stale);
+    assert_eq!(open_source_ids(outage), WITHOUT_PAYLOADS);
+
+    let again =
+        crate::load_catalog_cached(&payload_source(failure), 1_002, Some(&cache), None, false);
+    assert!(again.requests > 0, "a pending summary is fetched again");
+    assert!(again.stale);
+    assert_eq!(open_source_ids(again), WITHOUT_PAYLOADS);
+
+    let recovered = crate::load_catalog_cached(
+        &payload_source(Summary::Good),
+        1_003,
+        Some(&cache),
+        None,
+        false,
+    );
+    assert_eq!(recovered.requests, 6);
+    assert!(!recovered.stale);
+    assert!(!discover_after_load(recovered).catalog_stale);
+    let warm = crate::load_catalog_cached(
+        &payload_source(Summary::Good),
+        1_004,
+        Some(&cache),
+        None,
+        false,
+    );
+    assert_eq!(warm.requests, 0);
+}
+
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[test]
+fn a_summary_outage_keeps_the_last_marks_and_retries() {
+    assert_unusable_summary_keeps_the_last_marks(Summary::Down);
+}
+
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[test]
+fn a_truncated_summary_with_a_matching_digest_keeps_the_last_marks() {
+    assert_unusable_summary_keeps_the_last_marks(Summary::Truncated);
+}
+
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[test]
+fn a_summary_listing_too_little_of_the_catalogue_is_not_used() {
+    const MORE_HITS: &str = r#"
+        {"app_id":"org.example.Downloads","name":"Example Downloads","project_license":"MIT"},
+        {"app_id":"org.example.Open","name":"Example Open","project_license":"MIT"},
+        {"app_id":"org.example.MissingOne","name":"Example Missing One","project_license":"MIT"},
+        {"app_id":"org.example.MissingTwo","name":"Example Missing Two","project_license":"MIT"}"#;
+    let load = crate::load_catalog_cached(
+        &payload_source_with(MORE_HITS, 4, Summary::Good),
+        1_000,
+        None,
+        None,
+        false,
+    );
+    assert!(load.index.extra_data_pending());
+    assert_eq!(load.index.extra_data_apps(), None);
+}
+
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[test]
+fn without_any_summary_the_filter_uses_declared_licenses_and_retries() {
+    let (cache, _) = memory_cache();
+    let load = crate::load_catalog_cached(
+        &payload_source(Summary::Down),
+        1_000,
+        Some(&cache),
+        None,
+        false,
+    );
+    assert!(load.index.extra_data_pending());
+    assert!(load.stale);
+    assert_eq!(
+        open_source_ids(load),
+        [
+            "org.bluej.BlueJ",
+            "org.example.Downloads",
+            "org.example.Open"
+        ]
+    );
+    let next = crate::load_catalog_cached(
+        &payload_source(Summary::Good),
+        1_001,
+        Some(&cache),
+        None,
+        false,
+    );
+    assert_eq!(next.requests, 6, "the pending summary is fetched again");
+    assert_eq!(open_source_ids(next), WITHOUT_PAYLOADS);
+}
+
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[test]
+fn a_sub_summary_that_does_not_match_its_index_digest_is_not_used() {
+    use std::io::Write as _;
+    let mut other = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    other.write_all(b"not the indexed summary").unwrap();
+    let other = other.finish().unwrap();
+    let source = HttpCatalogSource::with_transport(|_| {
+        Ok(r#"{"hits":[
+            {"app_id":"org.example.Downloads","name":"Example Downloads","project_license":"MIT"}
+        ],"page":1,"totalPages":1,"totalHits":1}"#
+            .into())
+    })
+    .with_repo_transport(move |url| {
+        Ok(if url.ends_with("/summary.idx") {
+            include_bytes!("../../tests/fixtures/repo-summary/summary.idx").to_vec()
+        } else {
+            other.clone()
+        })
+    });
+    let load = crate::load_catalog_cached(&source, 1_000, None, None, false);
+    assert!(load.index.extra_data_pending());
+    assert_eq!(load.index.extra_data_apps(), None);
 }

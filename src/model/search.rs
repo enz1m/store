@@ -58,10 +58,7 @@ pub(crate) fn search_rows_from<'a>(
         if filters.verified_only && !entry.has_verified_badge() {
             continue;
         }
-        if filters.foss_only
-            && crate::services::classify_license(&entry.license)
-                != crate::services::LicenseKind::Foss
-        {
+        if filters.foss_only && !crate::services::is_open_source_package(entry) {
             continue;
         }
         if filters.hide_eol && entry.is_eol {
