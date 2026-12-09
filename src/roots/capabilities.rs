@@ -65,7 +65,8 @@ impl DataCapability {
 /// updater (`flatpak-auto-update`) applies the same rule.
 #[must_use]
 pub(crate) fn automatic_updates_default() -> bool {
-    ["/etc/os-release", "/usr/lib/os-release"]
+    // Flatpak shows the host's file at /run/host; its own /etc names the runtime.
+    ["/run/host/os-release", "/etc/os-release", "/usr/lib/os-release"]
         .iter()
         .find_map(|path| std::fs::read_to_string(path).ok())
         .is_some_and(|text| os_release_id(&text) == Some("enzimos"))
