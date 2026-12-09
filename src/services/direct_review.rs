@@ -184,18 +184,31 @@ fn read(executor: &dyn FlatpakExecutor, args: Vec<String>) -> Result<String, Str
     executor.execute(&args)
 }
 
+// Flatpak's arch grammar: ASCII letters, digits and underscores.
+fn is_valid_arch(arch: &str) -> bool {
+    !arch.is_empty()
+        && arch
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
+// Flatpak's branch grammar: no leading `.`, so `.` and `..` are never branches.
+fn is_valid_branch(branch: &str) -> bool {
+    let mut bytes = branch.bytes();
+    bytes
+        .next()
+        .is_some_and(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+        && bytes.all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
+}
+
 fn app_ref(raw: &str, app_id: &str) -> Result<String, String> {
     let reference = raw.trim();
     let parts = reference.split('/').collect::<Vec<_>>();
     if parts.len() != 4
         || parts[0] != "app"
         || parts[1] != app_id
-        || parts[2..].iter().any(|part| {
-            part.is_empty()
-                || !part
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
-        })
+        || !is_valid_arch(parts[2])
+        || !is_valid_branch(parts[3])
     {
         return Err(
             "The repository did not resolve this app. Installation has not started.".into(),
@@ -421,6 +434,29 @@ fn apply_restriction_args(
 mod tests {
     use super::*;
     use std::sync::Mutex;
+
+    #[test]
+    fn app_ref_accepts_flatpak_refs_and_refuses_traversal_and_mismatch() {
+        let id = "io.gitlab.librewolf-community";
+        for good in [
+            "app/io.gitlab.librewolf-community/x86_64/stable\n",
+            "app/io.gitlab.librewolf-community/aarch64/23.08-beta",
+        ] {
+            assert_eq!(app_ref(good, id).as_deref(), Ok(good.trim()));
+        }
+        for bad in [
+            "app/io.gitlab.librewolf-community/x86_64/..",
+            "app/io.gitlab.librewolf-community/x86_64/.hidden",
+            "app/io.gitlab.librewolf-community/x86-64/stable",
+            "app/io.gitlab.librewolf-community/x86_64/",
+            "app/io.gitlab.librewolf-community/x86_64/stable/extra",
+            "runtime/io.gitlab.librewolf-community/x86_64/stable",
+            "app/io.gitlab.librewolf/x86_64/stable",
+            "app/io.gitlab.librewolf-community/x86_64/stäble",
+        ] {
+            assert!(app_ref(bad, id).is_err(), "{bad}");
+        }
+    }
 
     struct Fake {
         replies: Vec<(Vec<&'static str>, Result<&'static str, &'static str>)>,
