@@ -31,6 +31,9 @@
   <icon type="stock">io.github.enzui.Store</icon>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.16" date="2026-12-09">
+      <description><p>Discover opens with a banner featuring enzimOS apps that you can browse using the keyboard. The open-source filter uses each app’s published license.</p></description>
+    </release>
     <release version="0.1.15" date="2026-12-07">
       <description><p>When you remove an app, you can now choose to delete its data too. Stalled installs are detected and can be retried, and slow downloads are no longer cut off.</p></description>
     </release>

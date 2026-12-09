@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.16 — 2026-12-09
+
+- Discover opens with a banner featuring enzimOS apps that you can browse using the keyboard. The open-source filter uses each app’s published license.
+
 ## 0.1.15 — 2026-12-07
 
 - When you remove an app, you can now choose to delete its data too. Stalled installs are detected and can be retried, and slow downloads are no longer cut off.
