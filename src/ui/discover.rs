@@ -146,11 +146,12 @@ fn stale_banner<'a>(store: &Store) -> Option<Element<'a, Message>> {
     }
     // A refresh in flight has not confirmed anything yet, so it claims
     // neither a saved copy nor a current list, and offers no second retry.
+    // Nothing has gone wrong while it runs, so it informs rather than warns.
     if store.loading_catalog {
         return Some(
             enz_banner(refreshing_banner_title())
                 .body(refreshing_banner_body())
-                .tone(BannerTone::Warning)
+                .tone(BannerTone::Info)
                 .dismissible(false)
                 .id("discover-catalog-stale")
                 .into_element(),
