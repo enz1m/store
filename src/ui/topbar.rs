@@ -404,15 +404,9 @@ pub(crate) fn titlebar(store: &crate::Store, width: f32) -> Element<'_, Message>
                 .into_element(),
         );
     } else if enzui_widgets::phone::is_phone() {
-        // phone: the section's title (the sections themselves are in the bottom bar)
-        let title: Element<'_, Message> = iced::widget::container(
-                iced::widget::text(store.route.title())
-                    // the large root-page title the other apps use, at the bar's 16 px margin
-                    .size(30.0)
-                    .font(iced::Font { weight: iced::font::Weight::Bold, ..iced::Font::DEFAULT }),
-            )
-            .into();
-        bar = bar.leading(title);
+        // phone: the section's large title (the sections themselves are in the bottom bar), the
+        // title bar's own, as the other apps' main screens
+        bar = bar.title(store.route.title()).phone_large_title(true);
     }
     actions.push(search_action(store));
     let badge = store.update_discovery.badge();
