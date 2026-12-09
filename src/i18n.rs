@@ -172,6 +172,7 @@ const MESSAGES: &[(&str, &str)] = &[
     ("Featured apps", "app-featured-apps-7f5efd"),
     ("Featured: {}", "app-featured-559a7f"),
     ("Fetching app metadata from Flathub.", "app-fetching-app-metadata-from-flathub-249fd9"),
+    ("Flathub could not be reached, so these apps come from the copy saved {age}. Newly published apps and updates are missing until it refreshes.", "app-flathub-could-not-be-reached-so-these-apps-come-from-the-copy-sa-331db0"),
     ("Flatpak context includes inherited user policy. Broad access can bypass portal prompts; runtime conditions may affect access.", "app-flatpak-context-includes-inherited-user-policy-broad-access-can--80d709"),
     ("Full access and policy sources", "app-full-access-and-policy-sources-a41604"),
     ("Games", "app-games-d9dae7"),
@@ -571,6 +572,11 @@ pub(crate) fn count(key: &str, count: usize) -> String {
         enzui_core::localization::MessageArgument::message_value(&count),
     );
     localizer().text_with(key, &args)
+}
+
+#[cfg(test)]
+pub(crate) fn test_localizer(locale: &str) -> Localizer {
+    Localizer::new(catalog(), vec![locale.parse().expect("bundled locale")], Locale::default())
 }
 
 #[cfg(test)]

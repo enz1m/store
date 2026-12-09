@@ -53,23 +53,29 @@ pub(crate) fn stale_banner_title() -> &'static str {
 /// The stale-cache banner's body, naming the cache's **age** — "stale" without
 /// a number tells a user nothing about whether to trust it.
 pub(crate) fn stale_banner_body(age_hours: u64) -> String {
-    let age = match age_hours {
-        0 => crate::i18n::label("less than an hour ago").to_owned(),
-        1 => crate::i18n::label("1 hour ago").to_owned(),
-        h if h < 48 => {
-            crate::i18n::format(crate::i18n::localizer(), "{h} hours ago", &[("h", &(h))])
-        }
-        h => crate::i18n::format(
-            crate::i18n::localizer(),
-            "{} days ago",
-            &[("arg0", &(h / 24))],
-        ),
-    };
-    format!(
-        "Flathub could not be reached, so these apps come from the copy saved {age}. \
-         Newly published apps and updates are missing until it refreshes."
-    )
+    stale_banner_body_in(crate::i18n::localizer(), age_hours)
 }
+
+pub(crate) fn stale_banner_body_in(
+    localizer: &enzui_core::localization::Localizer,
+    age_hours: u64,
+) -> String {
+    let age = match age_hours {
+        0 => crate::i18n::translate(localizer, "less than an hour ago"),
+        1 => crate::i18n::translate(localizer, "1 hour ago"),
+        h if h < 48 => crate::i18n::format(localizer, "{h} hours ago", &[("h", &(h))]),
+        h => crate::i18n::format(localizer, "{} days ago", &[("arg0", &(h / 24))]),
+    };
+    // Some catalogues capitalise a standalone age; here it sits mid-sentence.
+    let mut chars = age.chars();
+    let age = match chars.next() {
+        Some(first) => first.to_lowercase().chain(chars).collect(),
+        None => age,
+    };
+    crate::i18n::format(localizer, STALE_BANNER_BODY, &[("age", &age)])
+}
+
+const STALE_BANNER_BODY: &str = "Flathub could not be reached, so these apps come from the copy saved {age}. Newly published apps and updates are missing until it refreshes.";
 
 /// The stale banner's title when the catalogue was fetched but the
 /// repository summary that marks extra-data apps could not be read.

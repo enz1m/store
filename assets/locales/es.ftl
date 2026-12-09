@@ -493,3 +493,4 @@ app-the-app-list-is-up-to-date-but-the-details-behind-the-open-sou-b6b956 = La l
 app-refreshing-the-catalogue-40f7f0 = Actualizando el catálogo
 app-checking-flathub-for-new-apps-updates-and-open-source-details-1dd32f = Buscando en Flathub aplicaciones nuevas, actualizaciones e información de código abierto.
 app-try-again-d8b839 = Reintentar
+app-flathub-could-not-be-reached-so-these-apps-come-from-the-copy-sa-331db0 = No se pudo acceder a Flathub, así que estas aplicaciones proceden de la copia guardada { $age }. Las aplicaciones y actualizaciones publicadas recientemente no aparecerán hasta que se actualice.

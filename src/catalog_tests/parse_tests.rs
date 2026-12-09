@@ -423,3 +423,24 @@ fn a_sub_summary_that_does_not_match_its_index_digest_is_not_used() {
     assert!(load.index.extra_data_pending());
     assert_eq!(load.index.extra_data_apps(), None);
 }
+
+#[test]
+fn saved_catalogue_banner_body_follows_the_language() {
+    use crate::i18n::{test_display_text, test_localizer};
+    use crate::ui::discover::stale_banner_body_in;
+    let english = test_display_text(&stale_banner_body_in(&test_localizer("en-US"), 3));
+    assert_eq!(
+        english,
+        "Flathub could not be reached, so these apps come from the copy saved 3 hours ago. \
+         Newly published apps and updates are missing until it refreshes."
+    );
+    let german = test_localizer("de");
+    let body = test_display_text(&stale_banner_body_in(&german, 3));
+    assert!(body.starts_with("Flathub war nicht erreichbar"), "{body}");
+    assert!(body.contains("aus der vor 3 Stunden gespeicherten Kopie"), "{body}");
+    // The catalogue capitalises a standalone age; the sentence uses it mid-sentence.
+    let body = test_display_text(&stale_banner_body_in(&german, 1));
+    assert!(body.contains("aus der vor einer Stunde gespeicherten Kopie"), "{body}");
+    let body = test_display_text(&stale_banner_body_in(&test_localizer("fr"), 72));
+    assert!(body.contains("copie enregistrée il y a 3 jours"), "{body}");
+}

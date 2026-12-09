@@ -491,3 +491,4 @@ app-the-app-list-is-up-to-date-but-the-details-behind-the-open-sou-b6b956 = Az a
 app-refreshing-the-catalogue-40f7f0 = A katalógus frissítése
 app-checking-flathub-for-new-apps-updates-and-open-source-details-1dd32f = Új alkalmazások, frissítések és nyílt forráskódú adatok keresése a Flathubon.
 app-try-again-d8b839 = Újra
+app-flathub-could-not-be-reached-so-these-apps-come-from-the-copy-sa-331db0 = A Flathub nem érhető el, ezért ezek az alkalmazások a { $age } mentett másolatból származnak. Az újonnan megjelent alkalmazások és frissítések a következő frissítésig hiányoznak.
