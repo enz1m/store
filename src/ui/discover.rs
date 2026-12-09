@@ -71,6 +71,31 @@ pub(crate) fn stale_banner_body(age_hours: u64) -> String {
     )
 }
 
+/// The stale banner's title when the catalogue was fetched but the
+/// repository summary that marks extra-data apps could not be read.
+pub(crate) fn summary_pending_banner_title() -> &'static str {
+    crate::i18n::label("Open-source details not updated")
+}
+
+/// The body for [`summary_pending_banner_title`]. It names no saved copy:
+/// the apps shown are current, and a first launch has no earlier copy.
+pub(crate) fn summary_pending_banner_body() -> &'static str {
+    crate::i18n::label(
+        "The app list is up to date, but the details behind the Open source filter couldn’t be updated, so the filter may be incomplete. The Store tries again on its next refresh.",
+    )
+}
+
+/// The stale banner's title while a refresh is in flight: neither saved nor
+/// current until the new request settles.
+pub(crate) fn refreshing_banner_title() -> &'static str {
+    crate::i18n::label("Refreshing the catalogue")
+}
+
+/// The body for [`refreshing_banner_title`].
+pub(crate) fn refreshing_banner_body() -> &'static str {
+    crate::i18n::label("Checking Flathub for new apps, updates and open-source details.")
+}
+
 /// The title of the nothing-cached-and-offline page. Not "no apps": a failure
 /// the user can act on.
 pub(crate) fn catalog_error_title() -> &'static str {
@@ -106,9 +131,25 @@ fn stale_banner<'a>(store: &Store) -> Option<Element<'a, Message>> {
     if !store.catalog_stale {
         return None;
     }
+    // A refresh in flight has not confirmed anything yet, so it claims
+    // neither a saved copy nor a current list, and offers no second retry.
+    if store.loading_catalog {
+        return Some(
+            enz_banner(refreshing_banner_title())
+                .body(refreshing_banner_body())
+                .tone(BannerTone::Warning)
+                .dismissible(false)
+                .id("discover-catalog-stale")
+                .into_element(),
+        );
+    }
+    let banner = if store.catalog_summary_only_pending() {
+        enz_banner(summary_pending_banner_title()).body(summary_pending_banner_body())
+    } else {
+        enz_banner(stale_banner_title()).body(stale_banner_body(store.catalog_age_hours()))
+    };
     Some(
-        enz_banner(stale_banner_title())
-            .body(stale_banner_body(store.catalog_age_hours()))
+        banner
             .tone(BannerTone::Warning)
             .action_text(crate::i18n::label(RETRY_LABEL))
             .action_emphasis(BannerActionEmphasis::Suggested)

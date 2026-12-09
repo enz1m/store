@@ -197,6 +197,89 @@ fn open_source_filter_drops_packages_with_proprietary_payloads() {
     );
 }
 
+// A fetched catalogue whose summary is outstanding shows the summary banner
+// with its retry, never the saved-copy wording.
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+fn assert_summary_pending_banner(load: crate::catalog::CatalogLoad) {
+    let store = discover_after_load(load);
+    let dump = render_text_dump(&store);
+    let runs = rendered_text_runs(&store);
+    assert_eq!(
+        count_runs_containing(&dump, crate::ui::discover::summary_pending_banner_title()),
+        1,
+        "{dump:?}"
+    );
+    assert_eq!(
+        count_runs_containing(&dump, crate::ui::discover::summary_pending_banner_body()),
+        1,
+        "{dump:?}"
+    );
+    assert_eq!(
+        count_runs_containing(&dump, crate::ui::discover::stale_banner_title()),
+        0,
+        "{dump:?}"
+    );
+    assert_eq!(count_runs_containing(&dump, "copy saved"), 0, "{dump:?}");
+    assert_eq!(
+        count_runs_containing(&runs, crate::ui::discover::RETRY_LABEL),
+        1,
+        "{runs:?}"
+    );
+}
+
+// Retrying from a saved copy claims nothing until the new request settles:
+// the in-flight banner is neither the saved-copy nor the up-to-date wording.
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[test]
+fn a_retry_in_flight_is_shown_as_refreshing_until_it_settles() {
+    use crate::services::HttpFetchError;
+    let titles = |store: &Store| {
+        let dump = render_text_dump(store);
+        [
+            crate::ui::discover::stale_banner_title(),
+            crate::ui::discover::summary_pending_banner_title(),
+            crate::ui::discover::refreshing_banner_title(),
+        ]
+        .map(|title| count_runs_containing(&dump, title))
+    };
+    let (cache, _) = memory_cache();
+    let pending = crate::load_catalog_cached(
+        &payload_source(Summary::Down),
+        1_000,
+        Some(&cache),
+        None,
+        false,
+    );
+    assert!(pending.index.extra_data_pending());
+    let offline = HttpCatalogSource::with_transport(|_| {
+        Err(HttpFetchError::Transport {
+            code: "backend",
+            backend_code: Some(6),
+        })
+    });
+    let saved =
+        crate::refresh_catalog_with_source(&offline, 1_001, Some(&cache), None, false, &|| false);
+    assert!(saved.error.is_some());
+    let mut store = discover_after_load(saved.clone());
+    assert_eq!(titles(&store), [1, 0, 0]);
+
+    let _ = store.update(Message::RefreshRequested);
+    assert!(store.loading_catalog);
+    assert_eq!(titles(&store), [0, 0, 1]);
+    let dump = render_text_dump(&store);
+    assert_eq!(count_runs_containing(&dump, "up to date"), 0, "{dump:?}");
+    assert_eq!(count_runs_containing(&dump, "copy saved"), 0, "{dump:?}");
+
+    let _ = store.update(Message::CatalogLoaded(Box::new(pending)));
+    assert!(!store.loading_catalog);
+    assert_eq!(titles(&store), [0, 1, 0]);
+
+    let _ = store.update(Message::RefreshRequested);
+    assert_eq!(titles(&store), [0, 0, 1]);
+    let _ = store.update(Message::CatalogLoaded(Box::new(saved)));
+    assert_eq!(titles(&store), [1, 0, 0]);
+}
+
 // A failed or unusable summary keeps the last good marks, leaves the saved
 // index pending so the next load reads the summary again, and shows Discover's
 // stale banner until it does.
@@ -223,6 +306,7 @@ fn assert_unusable_summary_keeps_the_last_marks(failure: Summary) {
     assert!(outage.index.extra_data_pending());
     assert!(outage.stale);
     assert!(discover_after_load(outage.clone()).catalog_stale);
+    assert_summary_pending_banner(outage.clone());
     assert_eq!(open_source_ids(outage), WITHOUT_PAYLOADS);
 
     let again =
@@ -295,6 +379,7 @@ fn without_any_summary_the_filter_uses_declared_licenses_and_retries() {
     );
     assert!(load.index.extra_data_pending());
     assert!(load.stale);
+    assert_summary_pending_banner(load.clone());
     assert_eq!(
         open_source_ids(load),
         [

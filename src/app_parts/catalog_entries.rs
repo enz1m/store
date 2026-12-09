@@ -232,6 +232,15 @@ impl Store {
         out
     }
 
+    // Whether the shown catalogue was fetched by a settled refresh and only its
+    // repository summary is outstanding, rather than a saved copy shown after a
+    // failure. A refresh in flight clears the error before it has a result.
+    pub(crate) fn catalog_summary_only_pending(&self) -> bool {
+        !self.loading_catalog
+            && self.catalog_error.is_none()
+            && self.catalog_index.extra_data_pending()
+    }
+
     // How old the shown catalogue is, in whole hours, for the stale banner.
     pub(crate) fn catalog_age_hours(&self) -> u64 {
         if self.catalog_index.fetched_at() == 0 {
