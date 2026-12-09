@@ -31,6 +31,9 @@
   <icon type="stock">io.github.enzui.Store</icon>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.17" date="2026-12-09">
+      <description><p>Discover now lists hundreds more Flathub apps, including those with dashes in their IDs, such as LibreWolf. The open-source filter checks licenses more strictly and leaves out apps that download proprietary components at install.</p></description>
+    </release>
     <release version="0.1.16" date="2026-12-09">
       <description><p>Discover opens with a banner featuring enzimOS apps that you can browse using the keyboard. The open-source filter uses each app’s published license.</p></description>
     </release>

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.17 — 2026-12-09
+
+- Discover now lists hundreds more Flathub apps, including those with dashes in their IDs, such as LibreWolf. The open-source filter checks licenses more strictly and leaves out apps that download proprietary components at install.
+
 ## 0.1.16 — 2026-12-09
 
 - Discover opens with a banner featuring enzimOS apps that you can browse using the keyboard. The open-source filter uses each app’s published license.
