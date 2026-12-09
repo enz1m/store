@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.19 — 2026-12-09
+
+- The page shown when no catalogue has been saved and Flathub cannot be reached is translated, along with the reason it gives.
+
 ## 0.1.18 — 2026-12-09
 
 - Discover explains when only the Open source filter details could not be refreshed instead of claiming a saved copy, and the saved-catalogue notice is translated. Outside enzimOS, background app updates stay off until you turn them on in Store.
