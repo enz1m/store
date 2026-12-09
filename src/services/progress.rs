@@ -83,8 +83,24 @@ pub(crate) fn parse_flatpak_progress(line: &str) -> Option<(f32, Option<String>)
     let progress = (pct as f32 / 100.0).clamp(0.0, 1.0);
 
     let phase = extract_phase(line);
+    // A transaction of several refs (the app, its runtime, extensions) counts each from 0 to 100%
+    // ("Installing 2/3… 45%"): the bar runs once across them all instead of restarting
+    let progress = match phase.as_deref().and_then(transaction_step) {
+        Some((step, steps)) => ((step - 1) as f32 + progress) / steps as f32,
+        None => progress,
+    };
 
     Some((progress, phase))
+}
+
+/// The "2/3" of a transaction's phase text ("Installing 2/3…"): this ref and how many there are
+fn transaction_step(phase: &str) -> Option<(u32, u32)> {
+    phase.split_whitespace().find_map(|word| {
+        let word = word.trim_end_matches(['…', '.', ':']);
+        let (step, steps) = word.split_once('/')?;
+        let (step, steps) = (step.parse::<u32>().ok()?, steps.parse::<u32>().ok()?);
+        (step >= 1 && step <= steps).then_some((step, steps))
+    })
 }
 
 // Pull the leading "Installing…", "Updating…", "Downloading…" etc. from a
@@ -336,4 +352,32 @@ pub(crate) fn run_flatpak_streaming(
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod transaction_progress_tests {
+    use super::parse_flatpak_progress;
+
+    #[test]
+    fn one_ref_reads_its_percentage() {
+        let (p, phase) = parse_flatpak_progress("Installing…  ████████  40%  1.2 MB/s  00:03").unwrap();
+        assert!((p - 0.40).abs() < 1e-6);
+        assert_eq!(phase.as_deref(), Some("Installing…"));
+    }
+
+    #[test]
+    fn several_refs_run_once_across_the_transaction() {
+        let first = parse_flatpak_progress("Installing 1/2…  ████  100%  2.0 MB/s  00:00").unwrap().0;
+        let second = parse_flatpak_progress("Installing 2/2…  █  0%").unwrap().0;
+        let late = parse_flatpak_progress("Installing 2/2…  ██████  50%  1.0 MB/s").unwrap().0;
+        assert!((first - 0.5).abs() < 1e-6);
+        assert!((second - 0.5).abs() < 1e-6);
+        assert!((late - 0.75).abs() < 1e-6);
+    }
+
+    #[test]
+    fn sizes_are_not_steps() {
+        let (p, _) = parse_flatpak_progress("Downloading 389.0/512.0 MB  76%").unwrap();
+        assert!((p - 0.76).abs() < 1e-6);
+    }
 }

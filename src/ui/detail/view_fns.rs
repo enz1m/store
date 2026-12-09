@@ -519,16 +519,22 @@ fn header_actions<'a>(
 
     let mut buttons: Vec<Element<'a, Message>> = Vec::new();
     let mut notes: Vec<Element<'a, Message>> = Vec::new();
+    // an operation's progress spanning the row (phone width)
+    let mut running = false;
 
     if let Some(op) = store
         .operation_for(app_id)
         .filter(|op| !op.finished && op.error.is_none())
     {
-        buttons.push(chrome::operation_slot(
-            op,
-            Length::Fixed(DETAIL_ACTION_WIDTH),
-            true,
-        ));
+        // (stacked under the title on a phone: the progress takes the row, as the Install
+        // button's room there is the whole width; a fixed pill sat cramped at the left)
+        let slot_width = if align_end {
+            Length::Fixed(DETAIL_ACTION_WIDTH)
+        } else {
+            Length::Fill
+        };
+        running = !align_end;
+        buttons.push(chrome::operation_slot(op, slot_width, true));
         if op.cancel.offers_cancel() {
             buttons.push(
                 enz_button(
@@ -660,12 +666,17 @@ fn header_actions<'a>(
         Alignment::Start
     };
     let mut group = column![].spacing(SpaceToken::Sm.px()).align_x(align);
+    if running {
+        group = group.width(Length::Fill);
+    }
     if !buttons.is_empty() {
-        group = group.push(
-            iced::widget::Row::with_children(buttons)
-                .spacing(SpaceToken::Sm.px())
-                .align_y(Alignment::Center),
-        );
+        let mut line = iced::widget::Row::with_children(buttons)
+            .spacing(SpaceToken::Sm.px())
+            .align_y(Alignment::Center);
+        if running {
+            line = line.width(Length::Fill);
+        }
+        group = group.push(line);
     }
     for note in notes {
         group = group.push(note);
