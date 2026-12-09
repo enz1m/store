@@ -170,7 +170,7 @@ struct EnzimosScreenshot {
 }
 
 fn enrich_enzimos_listings(entries: &mut [AppEntry], cancellation: &OperationCancellation) {
-    const CATALOGUE: &str = "https://flatpak.enzim.dev/catalog.json";
+    const CATALOGUE: &str = "https://mobile-flatpak.enzim.dev/catalog.json";
     let Ok(raw) = CurlMetadataHttp.get(CATALOGUE, MetadataRoute::EnzimosCatalogue, cancellation)
     else {
         return;
@@ -321,7 +321,7 @@ fn listing_enrichment_keeps_flatpak_refs_and_only_loads_their_own_media() {
     assert_eq!(detail.screenshot_count, 1);
     assert_eq!(
         detail.screenshot_candidates[0].sizes[0].src,
-        "https://flatpak.enzim.dev/repo/media/org.example.App/screenshots/right.png"
+        "https://mobile-flatpak.enzim.dev/repo/media/org.example.App/screenshots/right.png"
     );
 }
 

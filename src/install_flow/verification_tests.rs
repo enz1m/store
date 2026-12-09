@@ -9,13 +9,13 @@ fn offline_home_and_detail_use_the_installed_apps_repository() {
     let mut store = browse_store();
     store.remotes = vec![
         RemoteInfo {
-            name: "enzimos".into(),
+            name: ENZIMOS_REPOSITORY.origin.into(),
             url: ENZIMOS_REPOSITORY.url.into(),
             options: "system".into(),
             ..Default::default()
         },
         RemoteInfo {
-            name: "enzimos".into(),
+            name: ENZIMOS_REPOSITORY.origin.into(),
             url: "https://example.org/repo/".into(),
             options: "user".into(),
             ..Default::default()
@@ -23,7 +23,7 @@ fn offline_home_and_detail_use_the_installed_apps_repository() {
     ];
     let official = AppEntry {
         id: "org.test.Verified".into(),
-        origin: "enzimos".into(),
+        origin: ENZIMOS_REPOSITORY.origin.into(),
         installed: true,
         install_scope: InstallScope::System,
         ..Default::default()

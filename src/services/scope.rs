@@ -163,9 +163,12 @@ pub(crate) const FLATHUB_REPOSITORY: CatalogRepository = CatalogRepository {
     url: "https://dl.flathub.org/repo/",
 };
 
+/// enzimOS's own apps. Mobile: enzimOS Mobile's channel (aarch64 builds of the enzim apps, branch
+/// `alpha`), the remote the phone's installer and launcher add as `enzimos-mobile`; the desktop's
+/// channel (`enzimos`, flatpak.enzim.dev) has no builds for the phone.
 pub(crate) const ENZIMOS_REPOSITORY: CatalogRepository = CatalogRepository {
-    origin: "enzimos",
-    url: "https://flatpak.enzim.dev/repo/",
+    origin: "enzimos-mobile",
+    url: "https://mobile-flatpak.enzim.dev/repo/",
 };
 
 const KNOWN_CATALOG_REPOSITORIES: &[CatalogRepository] =

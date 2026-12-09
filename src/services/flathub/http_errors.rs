@@ -11,7 +11,7 @@ const HTTP_READ_DEADLINE_MS: u64 = 10_000;
 const HTTP_TOTAL_DEADLINE_MS: u64 = 10_000;
 const BULK_TOTAL_DEADLINE_MS: u64 = 120_000;
 const FLATHUB_ORIGIN_HOST: &str = "flathub.org";
-const ENZIMOS_ORIGIN_HOST: &str = "flatpak.enzim.dev";
+const ENZIMOS_ORIGIN_HOST: &str = "mobile-flatpak.enzim.dev";
 const ODRS_ORIGIN_HOST: &str = "odrs.gnome.org";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
