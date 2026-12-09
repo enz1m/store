@@ -111,11 +111,18 @@ pub(crate) fn catalog_error_title() -> &'static str {
 /// The body of the nothing-cached-and-offline page, carrying the underlying
 /// failure so the user is not told to retry a DNS error forever.
 pub(crate) fn catalog_error_description(error: &str) -> String {
-    format!(
-        "No catalogue has been saved yet, so there is nothing to browse offline. \
-         Check your connection and try again. ({error})"
-    )
+    catalog_error_description_in(crate::i18n::localizer(), error)
 }
+
+pub(crate) fn catalog_error_description_in(
+    localizer: &enzui_core::localization::Localizer,
+    error: &str,
+) -> String {
+    let error = crate::i18n::translate(localizer, error);
+    crate::i18n::format(localizer, CATALOG_ERROR_BODY, &[("error", &error)])
+}
+
+const CATALOG_ERROR_BODY: &str = "No catalogue has been saved yet, so there is nothing to browse offline. Check your connection and try again. ({error})";
 
 // A safe cache-load warning, independent of any simultaneous network error.
 fn cache_load_error_banner<'a>(store: &Store) -> Option<Element<'a, Message>> {

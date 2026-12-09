@@ -444,3 +444,66 @@ fn saved_catalogue_banner_body_follows_the_language() {
     let body = test_display_text(&stale_banner_body_in(&test_localizer("fr"), 72));
     assert!(body.contains("copie enregistrée il y a 3 jours"), "{body}");
 }
+
+#[test]
+fn empty_catalogue_page_follows_the_language() {
+    use crate::i18n::{source_key, test_display_text, test_localizer};
+    use crate::services::{
+        CANCELLED_SUMMARY, ENCODING_SUMMARY, HEADER_SUMMARY, INVALID_DOCUMENT_SUMMARY,
+        NETWORK_SUMMARY, PAYLOAD_SUMMARY, POLICY_SUMMARY, STATUS_SUMMARY, TIMEOUT_SUMMARY,
+        TLS_SUMMARY, UNSUPPORTED_SCHEMA_SUMMARY,
+    };
+    use crate::ui::discover::catalog_error_description_in;
+    // Every failure the page can carry is a translated message.
+    for reason in [
+        CANCELLED_SUMMARY,
+        POLICY_SUMMARY,
+        STATUS_SUMMARY,
+        HEADER_SUMMARY,
+        PAYLOAD_SUMMARY,
+        ENCODING_SUMMARY,
+        TLS_SUMMARY,
+        TIMEOUT_SUMMARY,
+        NETWORK_SUMMARY,
+        INVALID_DOCUMENT_SUMMARY,
+        UNSUPPORTED_SCHEMA_SUMMARY,
+    ] {
+        assert!(source_key(reason).is_some(), "{reason}");
+    }
+    let english = test_display_text(&catalog_error_description_in(
+        &test_localizer("en-US"),
+        NETWORK_SUMMARY,
+    ));
+    assert_eq!(
+        english,
+        "No catalogue has been saved yet, so there is nothing to browse offline. \
+         Check your connection and try again. (Flathub could not be reached over the network.)"
+    );
+    let german = test_display_text(&catalog_error_description_in(
+        &test_localizer("de"),
+        NETWORK_SUMMARY,
+    ));
+    assert!(
+        german.starts_with("Es wurde noch kein Katalog gespeichert"),
+        "{german}"
+    );
+    assert!(
+        german.ends_with("(Flathub war über das Netzwerk nicht erreichbar.)"),
+        "{german}"
+    );
+    let british = test_display_text(&catalog_error_description_in(
+        &test_localizer("en-GB"),
+        "The catalog is busy. Try again.",
+    ));
+    assert!(
+        british.ends_with("(The catalogue is busy. Try again.)"),
+        "{british}"
+    );
+    // A reason without a message is shown as given.
+    let french = test_display_text(&catalog_error_description_in(&test_localizer("fr"), "E42"));
+    assert!(
+        french.starts_with("Aucun catalogue n’a encore été enregistré"),
+        "{french}"
+    );
+    assert!(french.ends_with("(E42)"), "{french}");
+}
