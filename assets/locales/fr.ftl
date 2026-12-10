@@ -507,3 +507,5 @@ app-the-flathub-catalogue-response-was-in-an-unrecognised-format-b5b363 = La ré
 app-flathub-returned-an-incomplete-catalogue-09c111 = Flathub a renvoyé un catalogue incomplet.
 app-the-catalog-is-busy-try-again-c7d181 = Le catalogue est occupé. Réessayez.
 app-the-catalog-is-temporarily-unavailable-try-again-aea0d9 = Le catalogue est temporairement indisponible. Réessayez.
+app-flatpak-could-not-be-asked-what-is-installed-so-this-list-is-not-ab734a = Impossible de demander à flatpak ce qui est installé : cette liste n’est donc pas vide, elle est inconnue. Vérifiez que flatpak est installé et réessayez. ({ $error })
+app-flatpak-could-not-be-asked-which-repositories-are-configured-so--c740c3 = Impossible de demander à flatpak quels dépôts sont configurés : cette liste n’est donc pas vide, elle est inconnue. Tant qu’elle reste inconnue, aucune application ne peut être installée, car Store ne peut pas savoir quel dépôt la fournirait. ({ $error })

@@ -507,3 +507,5 @@ app-the-flathub-catalogue-response-was-in-an-unrecognised-format-b5b363 = A Flat
 app-flathub-returned-an-incomplete-catalogue-09c111 = A Flathub hiányos katalógust adott vissza.
 app-the-catalog-is-busy-try-again-c7d181 = A katalógus foglalt. Próbálja újra.
 app-the-catalog-is-temporarily-unavailable-try-again-aea0d9 = A katalógus átmenetileg nem érhető el. Próbálja újra.
+app-flatpak-could-not-be-asked-what-is-installed-so-this-list-is-not-ab734a = Nem sikerült lekérdezni a flatpaktól, mi van telepítve, ezért ez a lista nem üres, hanem ismeretlen. Ellenőrizze, hogy a flatpak telepítve van-e, majd próbálja újra. ({ $error })
+app-flatpak-could-not-be-asked-which-repositories-are-configured-so--c740c3 = Nem sikerült lekérdezni a flatpaktól, mely tárolók vannak beállítva, ezért ez a lista nem üres, hanem ismeretlen. Amíg ismeretlen, alkalmazás nem telepíthető, mert a Store nem tudja eldönteni, melyik tároló szolgáltatná. ({ $error })

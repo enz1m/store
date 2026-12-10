@@ -174,6 +174,8 @@ const MESSAGES: &[(&str, &str)] = &[
     ("Fetching app metadata from Flathub.", "app-fetching-app-metadata-from-flathub-249fd9"),
     ("Flathub could not be reached, so these apps come from the copy saved {age}. Newly published apps and updates are missing until it refreshes.", "app-flathub-could-not-be-reached-so-these-apps-come-from-the-copy-sa-331db0"),
     ("No catalogue has been saved yet, so there is nothing to browse offline. Check your connection and try again. ({error})", "app-no-catalogue-has-been-saved-yet-so-there-is-nothing-to-browse-of-ba05c1"),
+    ("flatpak could not be asked what is installed, so this list is not empty — it is unknown. Check that flatpak is installed and try again. ({error})", "app-flatpak-could-not-be-asked-what-is-installed-so-this-list-is-not-ab734a"),
+    ("flatpak could not be asked which repositories are configured, so this list is not empty — it is unknown. Until it is known, apps cannot be installed, because Store cannot tell which repository would supply them. ({error})", "app-flatpak-could-not-be-asked-which-repositories-are-configured-so--c740c3"),
     ("The catalogue refresh was cancelled.", "app-the-catalogue-refresh-was-cancelled-fff17b"),
     ("The catalogue request was blocked by network safety policy.", "app-the-catalogue-request-was-blocked-by-network-safety-policy-022eb2"),
     ("Flathub returned an error for the catalogue request.", "app-flathub-returned-an-error-for-the-catalogue-request-a8502a"),

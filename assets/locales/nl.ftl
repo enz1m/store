@@ -507,3 +507,5 @@ app-the-flathub-catalogue-response-was-in-an-unrecognised-format-b5b363 = Het ca
 app-flathub-returned-an-incomplete-catalogue-09c111 = Flathub gaf een onvolledige catalogus terug.
 app-the-catalog-is-busy-try-again-c7d181 = De catalogus is bezet. Probeer het opnieuw.
 app-the-catalog-is-temporarily-unavailable-try-again-aea0d9 = De catalogus is tijdelijk niet beschikbaar. Probeer het opnieuw.
+app-flatpak-could-not-be-asked-what-is-installed-so-this-list-is-not-ab734a = Er kon niet aan flatpak worden gevraagd wat er is geïnstalleerd, dus deze lijst is niet leeg maar onbekend. Controleer of flatpak is geïnstalleerd en probeer het opnieuw. ({ $error })
+app-flatpak-could-not-be-asked-which-repositories-are-configured-so--c740c3 = Er kon niet aan flatpak worden gevraagd welke repository’s zijn ingesteld, dus deze lijst is niet leeg maar onbekend. Zolang deze onbekend is, kunnen er geen apps worden geïnstalleerd, omdat Store niet kan bepalen welke repository ze zou leveren. ({ $error })

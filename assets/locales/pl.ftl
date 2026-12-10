@@ -526,3 +526,5 @@ app-the-flathub-catalogue-response-was-in-an-unrecognised-format-b5b363 = Odpowi
 app-flathub-returned-an-incomplete-catalogue-09c111 = Flathub zwrócił niekompletny katalog.
 app-the-catalog-is-busy-try-again-c7d181 = Katalog jest zajęty. Spróbuj ponownie.
 app-the-catalog-is-temporarily-unavailable-try-again-aea0d9 = Katalog jest tymczasowo niedostępny. Spróbuj ponownie.
+app-flatpak-could-not-be-asked-what-is-installed-so-this-list-is-not-ab734a = Nie udało się zapytać flatpak, co jest zainstalowane, więc ta lista nie jest pusta, tylko nieznana. Sprawdź, czy flatpak jest zainstalowany, i spróbuj ponownie. ({ $error })
+app-flatpak-could-not-be-asked-which-repositories-are-configured-so--c740c3 = Nie udało się zapytać flatpak, jakie repozytoria są skonfigurowane, więc ta lista nie jest pusta, tylko nieznana. Dopóki jest nieznana, nie można instalować aplikacji, ponieważ Store nie wie, które repozytorium by je dostarczyło. ({ $error })

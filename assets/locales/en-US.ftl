@@ -509,3 +509,5 @@ app-the-flathub-catalogue-response-was-in-an-unrecognised-format-b5b363 = The Fl
 app-flathub-returned-an-incomplete-catalogue-09c111 = Flathub returned an incomplete catalogue.
 app-the-catalog-is-busy-try-again-c7d181 = The catalog is busy. Try again.
 app-the-catalog-is-temporarily-unavailable-try-again-aea0d9 = The catalog is temporarily unavailable. Try again.
+app-flatpak-could-not-be-asked-what-is-installed-so-this-list-is-not-ab734a = flatpak could not be asked what is installed, so this list is not empty — it is unknown. Check that flatpak is installed and try again. ({ $error })
+app-flatpak-could-not-be-asked-which-repositories-are-configured-so--c740c3 = flatpak could not be asked which repositories are configured, so this list is not empty — it is unknown. Until it is known, apps cannot be installed, because Store cannot tell which repository would supply them. ({ $error })
