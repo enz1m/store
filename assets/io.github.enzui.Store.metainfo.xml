@@ -31,6 +31,9 @@
   <icon type="stock">io.github.enzui.Store</icon>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.20" date="2026-12-10">
+      <description><p>The catalogue refresh banner uses the info tone. The Library pages shown when the installed apps or the repositories cannot be read are translated.</p></description>
+    </release>
     <release version="0.1.19" date="2026-12-09">
       <description><p>The page shown when no catalogue has been saved and Flathub cannot be reached is translated, along with the reason it gives.</p></description>
     </release>

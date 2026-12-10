@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.20 — 2026-12-10
+
+- The catalogue refresh banner uses the info tone. The Library pages shown when the installed apps or the repositories cannot be read are translated.
+
 ## 0.1.19 — 2026-12-09
 
 - The page shown when no catalogue has been saved and Flathub cannot be reached is translated, along with the reason it gives.
