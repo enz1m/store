@@ -185,6 +185,26 @@ impl Store {
         )
     }
 
+    pub(crate) fn read_support_index(&self, request: u64) -> Task<Message> {
+        let remotes = self.remotes.clone();
+        flatpak::owned_read_task(
+            self.read_owner.dispatcher(),
+            request,
+            services::OperationCancellation::default(),
+            move |cancellation| {
+                services::support::read_support_index_cancellable(&remotes, cancellation)
+            },
+            move |index| Message::SupportIndexLoaded {
+                request,
+                index: Some(index),
+            },
+            move |_| Message::SupportIndexLoaded {
+                request,
+                index: None,
+            },
+        )
+    }
+
     // Move the editable model to Loading and dispatch a bounded build for the
     // current detail app, tagged with both page generation and read identity.
     pub(crate) fn dispatch_permission_toggles_load(&mut self) -> Task<Message> {

@@ -111,9 +111,8 @@ pub(crate) struct FlathubAppInfo {
     #[serde(default)]
     pub releases: Vec<FlathubRelease>,
     /// End-of-life marker string (non-empty when Flathub has marked the app
-    /// as EOL, empty otherwise). We surface presence only — the reason
-    /// isn't rendered directly, but its non-emptiness feeds the Search
-    /// view's "Hide EOL" filter and could power a detail-page banner.
+    /// as EOL, empty otherwise). Support state shown in the Store comes from
+    /// the remote summary instead (`services::support`).
     #[serde(default, deserialize_with = "deserialize_optional_string")]
     pub end_of_life: String,
     /// Newer Flathub API responses use `is_eol_message` instead of the older

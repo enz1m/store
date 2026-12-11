@@ -32,7 +32,14 @@ pub(crate) fn search_rows(
     installed_ids: &[String],
     updates: &[String],
 ) -> Vec<AppEntry> {
-    search_rows_from(candidates.iter(), query, filters, installed_ids, updates)
+    search_rows_from(
+        candidates.iter(),
+        query,
+        filters,
+        &crate::services::support::SupportIndex::default(),
+        installed_ids,
+        updates,
+    )
 }
 
 /// Search borrowed catalogue entries and clone only matching results.
@@ -40,6 +47,7 @@ pub(crate) fn search_rows_from<'a>(
     candidates: impl Iterator<Item = &'a AppEntry>,
     query: &str,
     filters: SearchFilters,
+    support: &crate::services::support::SupportIndex,
     installed_ids: &[String],
     updates: &[String],
 ) -> Vec<AppEntry> {
@@ -61,7 +69,8 @@ pub(crate) fn search_rows_from<'a>(
         if filters.foss_only && !crate::services::is_open_source_package(entry) {
             continue;
         }
-        if filters.hide_eol && entry.is_eol {
+        // Only a confirmed end-of-life marker hides an app; Unknown stays.
+        if filters.hide_eol && support.state_of(entry).is_end_of_life() {
             continue;
         }
         if filters.installed_only && !installed_ids.contains(&entry.id) {

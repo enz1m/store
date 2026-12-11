@@ -253,6 +253,7 @@ impl Store {
             self.catalog_candidates().into_iter(),
             &self.search_query,
             self.filters,
+            &self.support_index,
             &self.installed_ids(),
             &self.update_ids(),
         );

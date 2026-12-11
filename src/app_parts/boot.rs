@@ -187,6 +187,9 @@ impl Store {
             updates_read_request: 0,
             remotes: default_remotes(),
             enzimos_apps: Vec::new(),
+            support_index: services::support::SupportIndex::default(),
+            support_revision: 0,
+            support_settled: false,
             remotes_read_request: 0,
             remotes_load: default_remotes_load(),
             add_remote_form: if boot_add_remote {

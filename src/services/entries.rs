@@ -53,8 +53,6 @@ pub(crate) struct AppEntry {
     /// Flathub's metadata downloads extra data at install time, files the
     /// repository neither builds nor hosts.
     pub downloads_extra_data: bool,
-    /// Unknown catalogue support status defaults to false.
-    pub is_eol: bool,
     /// Lowercase Freedesktop main category, empty when unknown.
     pub category: String,
     /// The authoritative installation scope used to authorize mutation; uninstalled catalogue entries stay Unknown.

@@ -94,6 +94,13 @@ pub(crate) struct Store {
     pub(crate) updates_read_request: u64,
     pub remotes: Vec<RemoteInfo>,
     pub(crate) enzimos_apps: Vec<AppEntry>,
+    /// End-of-life state from the remotes' summaries, read after each remote listing.
+    pub(crate) support_index: services::support::SupportIndex,
+    /// Bumped whenever `support_index` changes, so row projections refresh.
+    pub(crate) support_revision: u64,
+    /// Whether a support read has answered since startup; until then the
+    /// detail page shows a placeholder instead of Unknown.
+    pub(crate) support_settled: bool,
     pub(crate) remotes_read_request: u64,
     /// Repository read state; installing requires a positively known, usable repository.
     pub remotes_load: services::RemoteLoad,

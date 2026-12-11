@@ -215,6 +215,7 @@ app-remove-name-e6a3c4 = { $name } entfernen
 app-remove-name-repository-25a306 = Paketquelle { $name } entfernen?
 app-rename-instead-of-replacing-7229ee = Umbenennen, statt { $arg0 } zu ersetzen
 app-replace-with-3199cb = { $arg0 } durch { $arg1 } ersetzen
+app-replaced-by-name-563364 = Replaced by { $name }
 app-retry-publisher-verification-for-name-8b51b2 = Herausgeber von { $name } erneut überprüfen
 app-retry-reading-permissions-for-name-389424 = Berechtigungen für { $name } erneut abrufen
 app-running-show-in-library-93fbe8 = { $arg0 } läuft. In der Bibliothek anzeigen

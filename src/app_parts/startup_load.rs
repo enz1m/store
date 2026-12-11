@@ -79,6 +79,7 @@ pub(crate) fn settle_fixture_now(store: &mut Store, hero_env: Option<String>) {
     if let Ok(list) = services::list_remotes_with_fixture(true) {
         store.remotes = list;
         store.remotes_load = services::RemoteLoad::Loaded;
+        store.support_settled = true;
     }
 
     let mut scan = services::list_updates_with_fixture(true);

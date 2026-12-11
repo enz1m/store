@@ -215,6 +215,7 @@ app-remove-name-e6a3c4 = { $name } verwijderen
 app-remove-name-repository-25a306 = Repository { $name } verwijderen?
 app-rename-instead-of-replacing-7229ee = Hernoemen in plaats van { $arg0 } te vervangen
 app-replace-with-3199cb = { $arg0 } vervangen door { $arg1 }
+app-replaced-by-name-563364 = Replaced by { $name }
 app-retry-publisher-verification-for-name-8b51b2 = Uitgeversverificatie voor { $name } opnieuw proberen
 app-retry-reading-permissions-for-name-389424 = Machtigingen van { $name } opnieuw lezen
 app-running-show-in-library-93fbe8 = { $arg0 } bezig. Tonen in Bibliotheek

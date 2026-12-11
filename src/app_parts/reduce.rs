@@ -291,6 +291,9 @@ impl Store {
             Message::EnzimosCatalogueLoaded { request, apps } => {
                 self.batch3_enzimos_catalogue_loaded(request, apps)
             }
+            Message::SupportIndexLoaded { request, index } => {
+                self.batch3_support_index_loaded(request, index)
+            }
 
             Message::CatalogCacheLoaded { generation, phase } => {
                 self.batch4_catalog_cache_loaded(generation, phase)

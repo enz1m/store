@@ -280,6 +280,11 @@ pub(crate) enum Message {
         request: u64,
         apps: Option<Vec<AppEntry>>,
     },
+    /// The remotes' end-of-life listing for the remote read `request`.
+    SupportIndexLoaded {
+        request: u64,
+        index: Option<services::support::SupportIndex>,
+    },
 
     /// The persisted cache settled off-thread on the catalogue pool, carrying
     /// the request generation it was dispatched under so a slow boot read
@@ -514,6 +519,7 @@ impl enzui_core::crash_report::MessageKind for Message {
 
             Self::OwnedRemotesLoaded { .. } => "RemotesLoaded",
             Self::EnzimosCatalogueLoaded { .. } => "EnzimosCatalogueLoaded",
+            Self::SupportIndexLoaded { .. } => "SupportIndexLoaded",
             Self::RemotesReadTerminated { .. } => "RemotesReadTerminated",
 
             Self::CatalogCacheLoaded { .. } => "CatalogCacheLoaded",

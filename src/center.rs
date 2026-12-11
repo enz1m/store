@@ -204,6 +204,7 @@ impl Store {
                     self.catalog_candidates().into_iter(),
                     &query,
                     crate::model::SearchFilters::default(),
+                    &self.support_index,
                     &self.installed_ids(),
                     &self.update_ids(),
                 );

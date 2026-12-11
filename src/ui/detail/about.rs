@@ -1,6 +1,7 @@
 //! "About this app": an information grid and the publisher's links.
 
 use super::*;
+use crate::services::support::SupportState;
 use enzui_widgets::button::ButtonIconPosition;
 use enzui_widgets::responsive_grid::{CellFn, ColumnRamp, enz_responsive_grid};
 use iced::widget::column;
@@ -24,13 +25,21 @@ const INFO_RAMP: ColumnRamp = ColumnRamp {
 #[derive(Clone)]
 enum FactValue {
     Text(String),
-    /// The support status, a toned chip rather than plain text.
-    Support {
-        end_of_life: bool,
-    },
+    /// The support status from the remote summary, a toned chip rather than
+    /// plain text. An end-of-life app can name its replacement: (id, name).
+    Support(SupportFact),
     /// Still loading: a placeholder in the value's place, so the grid keeps
     /// its final order and size when the value arrives.
     Pending,
+}
+
+#[derive(Clone)]
+enum SupportFact {
+    Unknown,
+    Supported,
+    EndOfLife {
+        replacement: Option<(String, String)>,
+    },
 }
 
 /// Whether the detail metadata (license, dates, links) is still on its way.
@@ -168,12 +177,24 @@ fn about_facts(
     }
     push_text(&mut facts, crate::i18n::label("App ID"), app_id.to_owned());
     if let Some(entry) = entry {
-        facts.push((
-            crate::i18n::label("Support"),
-            FactValue::Support {
-                end_of_life: entry.is_eol,
+        // Until the first summary read settles, Unknown would only mean "not read yet".
+        let first_read_pending = !store.support_settled
+            && !matches!(store.remotes_load, crate::services::RemoteLoad::Failed(_));
+        if first_read_pending {
+            facts.push((crate::i18n::label("Support"), FactValue::Pending));
+            return facts;
+        }
+        let support = match store.support_index.state_of(entry) {
+            SupportState::Unknown => SupportFact::Unknown,
+            SupportState::Supported => SupportFact::Supported,
+            SupportState::EndOfLife { replacement } => SupportFact::EndOfLife {
+                replacement: replacement.map(|id| {
+                    let name = store.app_display_name(&id).unwrap_or_else(|| id.clone());
+                    (id, name)
+                }),
             },
-        ));
+        };
+        facts.push((crate::i18n::label("Support"), FactValue::Support(support)));
     }
     facts
 }
@@ -192,16 +213,42 @@ fn info_cell<'a>(label: &'static str, value: &FactValue) -> Element<'a, Message>
         // upstream name and is absent from the registry, so the one chip on
         // this page that warns about an unsupported app would draw the
         // fallback glyph.
-        FactValue::Support { end_of_life: true } => chrome::icon_chip(
-            "triangle-alert",
-            crate::i18n::label("End of life"),
-            chrome::ChipTone::Warning,
+        FactValue::Support(SupportFact::EndOfLife { replacement }) => {
+            let chip = chrome::icon_chip(
+                "triangle-alert",
+                crate::i18n::label("End of life"),
+                chrome::ChipTone::Warning,
+            );
+            match replacement {
+                None => chip,
+                Some((id, name)) => {
+                    let target = id.clone();
+                    // In-app navigation to the replacement's page, aligned
+                    // with the chip text rather than inset like a button.
+                    let link = enzui_widgets::link::enz_link(
+                        crate::i18n::format(
+                            crate::i18n::localizer(),
+                            "Replaced by {name}",
+                            &[("name", name)],
+                        ),
+                        id.clone(),
+                        move |_| Message::OpenAppDetail(target.clone()),
+                    )
+                    .id(iced::advanced::widget::Id::new("store-support-replacement"));
+                    column![chip, link].spacing(SpaceToken::Xxs.px()).into()
+                }
+            }
+        }
+        FactValue::Support(SupportFact::Unknown) => chrome::icon_chip(
+            "shield-question-mark",
+            crate::i18n::label("Unknown"),
+            chrome::ChipTone::Muted,
         ),
         // A Body line's height, a typical value's width.
         FactValue::Pending => {
             chrome::skeleton_block(Length::Fixed(96.0), 18.0, crate::i18n::label("Loading…"))
         }
-        FactValue::Support { end_of_life: false } => chrome::icon_chip(
+        FactValue::Support(SupportFact::Supported) => chrome::icon_chip(
             "shield-check",
             crate::i18n::label("Supported"),
             chrome::ChipTone::Success,
@@ -330,4 +377,49 @@ fn about_links<'a>(store: &'a Store) -> Option<Element<'a, Message>> {
         );
     }
     Some(block.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn support_fact(store: &Store, entry: &crate::services::AppEntry) -> FactValue {
+        about_facts(store, Some(entry), &entry.id)
+            .into_iter()
+            .find(|(label, _)| *label == crate::i18n::label("Support"))
+            .map(|(_, value)| value)
+            .expect("an app entry always has a Support fact")
+    }
+
+    #[test]
+    fn support_is_a_placeholder_until_the_first_summary_read_settles() {
+        let (mut store, ()) = Store::boot_for_test();
+        let entry = crate::services::AppEntry {
+            id: "org.example.App".to_owned(),
+            ..Default::default()
+        };
+        store.remotes_load = crate::services::RemoteLoad::Loaded;
+        store.remotes_read_request = 7;
+        store.support_settled = false;
+        assert!(matches!(support_fact(&store, &entry), FactValue::Pending));
+
+        // A stale read does not settle the current one.
+        let _ = store.batch3_support_index_loaded(6, None);
+        assert!(matches!(support_fact(&store, &entry), FactValue::Pending));
+
+        // An unreadable listing settles to Unknown rather than loading forever.
+        let _ = store.batch3_support_index_loaded(7, None);
+        assert!(matches!(
+            support_fact(&store, &entry),
+            FactValue::Support(SupportFact::Unknown)
+        ));
+
+        // A failed repository read never starts a support read.
+        store.support_settled = false;
+        store.remotes_load = crate::services::RemoteLoad::Failed("gone".to_owned());
+        assert!(matches!(
+            support_fact(&store, &entry),
+            FactValue::Support(SupportFact::Unknown)
+        ));
+    }
 }

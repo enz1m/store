@@ -315,6 +315,7 @@ const MESSAGES: &[(&str, &str)] = &[
     ("Rename instead of replacing {}", "app-rename-instead-of-replacing-7229ee"),
     ("Replace", "app-replace-95e154"),
     ("Replace {} with {}", "app-replace-with-3199cb"),
+    ("Replaced by {name}", "app-replaced-by-name-563364"),
     ("Repository URL", "app-repository-url-c83db0"),
     ("Repository verified", "app-repository-verified"),
     ("Reset to Defaults", "app-reset-to-defaults-0953e0"),

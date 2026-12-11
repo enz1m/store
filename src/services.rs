@@ -16,6 +16,7 @@ pub(crate) mod install_review;
 mod local_icons;
 pub(crate) mod permission_failure;
 mod process;
+pub(crate) mod support;
 
 use enzui_services::process_transport;
 use flatpak_failure::{FlatpakCommandFailure, TransportFailure};

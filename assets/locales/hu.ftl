@@ -215,6 +215,7 @@ app-remove-name-e6a3c4 = Eltávolítás: { $name }
 app-remove-name-repository-25a306 = Eltávolítja ezt a tárolót? { $name }
 app-rename-instead-of-replacing-7229ee = Átnevezés { $arg0 } cseréje helyett
 app-replace-with-3199cb = Csere: { $arg0 } → { $arg1 }
+app-replaced-by-name-563364 = Replaced by { $name }
 app-retry-publisher-verification-for-name-8b51b2 = Kiadó újbóli ellenőrzése: { $name }
 app-retry-reading-permissions-for-name-389424 = Engedélyek újbóli lekérdezése: { $name }
 app-running-show-in-library-93fbe8 = Folyamatban: { $arg0 }. Megjelenítés a könyvtárban

@@ -215,6 +215,7 @@ app-remove-name-e6a3c4 = Supprimer { $name }
 app-remove-name-repository-25a306 = Supprimer le dépôt { $name } ?
 app-rename-instead-of-replacing-7229ee = Renommer au lieu de remplacer { $arg0 }
 app-replace-with-3199cb = Remplacer { $arg0 } par { $arg1 }
+app-replaced-by-name-563364 = Replaced by { $name }
 app-retry-publisher-verification-for-name-8b51b2 = Relancer la vérification de l’éditeur de { $name }
 app-retry-reading-permissions-for-name-389424 = Relire les autorisations de { $name }
 app-running-show-in-library-93fbe8 = { $arg0 } est en cours d’exécution. Afficher dans la bibliothèque

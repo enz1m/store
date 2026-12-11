@@ -395,6 +395,7 @@ impl Store {
                 self.remotes_load = services::RemoteLoad::Loaded;
                 self.enrich_installed();
                 tasks.push(self.read_enzimos_catalogue(request));
+                tasks.push(self.read_support_index(request));
                 tasks.push(self.resume_catalog_detail());
                 if self.search_popup_open {
                     tasks.push(self.refresh_search_popup());
@@ -407,6 +408,30 @@ impl Store {
         tasks.push(self.resume_detail_permission_read());
         tasks.push(self.pump_deferred_owned_read());
         Task::batch(tasks)
+    }
+
+    pub(crate) fn batch3_support_index_loaded(
+        &mut self,
+        request: u64,
+        index: Option<services::support::SupportIndex>,
+    ) -> Task<Message> {
+        if request != self.remotes_read_request || self.remotes_load != services::RemoteLoad::Loaded
+        {
+            return Task::none();
+        }
+        self.support_settled = true;
+        let Some(index) = index else {
+            return Task::none();
+        };
+        if index != self.support_index {
+            self.support_index = index;
+            self.support_revision = self.support_revision.wrapping_add(1);
+        }
+        if self.search_popup_open {
+            self.refresh_search_popup()
+        } else {
+            Task::none()
+        }
     }
 
     pub(crate) fn batch3_enzimos_catalogue_loaded(

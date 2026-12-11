@@ -215,6 +215,7 @@ app-remove-name-e6a3c4 = Ta bort { $name }
 app-remove-name-repository-25a306 = Ta bort förrådet { $name }?
 app-rename-instead-of-replacing-7229ee = Byt namn i stället för att ersätta { $arg0 }
 app-replace-with-3199cb = Ersätt { $arg0 } med { $arg1 }
+app-replaced-by-name-563364 = Replaced by { $name }
 app-retry-publisher-verification-for-name-8b51b2 = Försök verifiera utgivaren för { $name } igen
 app-retry-reading-permissions-for-name-389424 = Försök läsa behörigheter för { $name } igen
 app-running-show-in-library-93fbe8 = { $arg0 } körs. Visa i Bibliotek
