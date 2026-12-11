@@ -650,7 +650,42 @@ fn header_actions<'a>(
                 ))
                 .into_element(),
             ),
-            Some(refusal) => notes.push(super::super::library::refusal_chip(refusal)),
+            Some(refusal) => {
+                if refusal == crate::services::SYSTEM_REMOTE_ONLY
+                    && let Some(origin) =
+                        store
+                            .app_entry(app_id)
+                            .map(|entry| entry.origin)
+                            .filter(|origin| {
+                                crate::services::known_catalog_repository(origin).is_some()
+                            })
+                {
+                    let busy = store.catalog_remote_adding.is_some();
+                    buttons.push(
+                        enz_button(
+                            crate::i18n::label("Add repository"),
+                            Message::AddCatalogRemote(origin),
+                        )
+                        .kind(ButtonKind::Secondary)
+                        .size(ButtonSize::Md)
+                        .min_width(PRIMARY_ACTION_MIN_WIDTH)
+                        .enabled(!busy)
+                        .id(iced::advanced::widget::Id::from(format!(
+                            "store-detail-add-repository:{app_id}"
+                        )))
+                        .into_element(),
+                    );
+                    if let Some(error) = store.catalog_remote_error.as_deref() {
+                        notes.push(
+                            enz_text(error.to_owned())
+                                .size(TextSize::Caption)
+                                .tone(TextTone::Danger)
+                                .into(),
+                        );
+                    }
+                }
+                notes.push(super::super::library::refusal_chip(refusal));
+            }
         }
     }
 

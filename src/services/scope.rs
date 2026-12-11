@@ -71,11 +71,12 @@ pub(crate) const SCOPE_UNKNOWN: Refusal = Refusal {
 };
 
 /// Refuse installation when every positively matched source is system-wide.
+/// The detail page offers to add a known catalogue repository for the user.
 pub(crate) const SYSTEM_REMOTE_ONLY: Refusal = Refusal {
-    label: "System repository",
-    reason: "This app is only offered by a system-wide repository, and Store can \
-             only install into your user installation. Add the repository with \
-             --user, or install it with the flatpak command line.",
+    label: "Repository not set up for you",
+    reason: "This app's repository is set up only system-wide, and Store installs \
+             apps for your account. Add the repository on the app's page, then \
+             install it.",
 };
 
 /// Defer installation while repository authority is still loading.

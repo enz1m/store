@@ -101,6 +101,10 @@ pub(crate) struct Store {
     /// Whether a support read has answered since startup; until then the
     /// detail page shows a placeholder instead of Unknown.
     pub(crate) support_settled: bool,
+    /// A known catalogue repository being added to the user installation.
+    pub(crate) catalog_remote_adding: Option<String>,
+    /// Why the last attempt to add a catalogue repository failed.
+    pub(crate) catalog_remote_error: Option<String>,
     pub(crate) remotes_read_request: u64,
     /// Repository read state; installing requires a positively known, usable repository.
     pub remotes_load: services::RemoteLoad,

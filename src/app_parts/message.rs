@@ -359,6 +359,10 @@ pub(crate) enum Message {
     /// Completion for one exact Add Remote showing. A stale completion from a
     /// closed/reopened form is ignored even when its draft happens to match.
     RemoteAdded(u64, Result<(), String>),
+    /// Add a known catalogue repository that is only set up system-wide to
+    /// the user installation, so its apps can be installed.
+    AddCatalogRemote(String),
+    CatalogRemoteAdded(String, Result<(), String>),
     /// Pre-mutation repository read bound to its draft generation.
     RemoteAddPlanned(u64, Result<services::RemoteAddPlan, String>),
 
@@ -557,6 +561,8 @@ impl enzui_core::crash_report::MessageKind for Message {
             Self::CloseRepositoriesDialog => "CloseRepositoriesDialog",
             Self::RepositoriesDialogEvent(..) => "RepositoriesDialogEvent",
             Self::RemoteAdded(..) => "RemoteAdded",
+            Self::AddCatalogRemote(..) => "AddCatalogRemote",
+            Self::CatalogRemoteAdded(..) => "CatalogRemoteAdded",
             Self::RemoteAddPlanned(..) => "RemoteAddPlanned",
             Self::AddRemoteReplaceConfirmed => "AddRemoteReplaceConfirmed",
             Self::AddRemoteRenameRequested => "AddRemoteRenameRequested",

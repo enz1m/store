@@ -282,3 +282,104 @@ pub(crate) fn remove_remote_with(executor: &dyn FlatpakExecutor, name: &str) -> 
     args.remote(name)?;
     executor.execute(&args.finish()).map(|_| ())
 }
+
+/// Where an installed system keeps the definition of a known catalogue repository.
+fn catalog_descriptor_paths(origin: &str) -> Vec<PathBuf> {
+    [
+        "/usr/share/enzimos",
+        "/etc/flatpak/remotes.d",
+        "/usr/share/flatpak/remotes.d",
+    ]
+    .iter()
+    .map(|dir| Path::new(dir).join(format!("{origin}.flatpakrepo")))
+    .collect()
+}
+
+/// The `Url=` a `.flatpakrepo` definition names, if it has exactly one.
+fn descriptor_url(text: &str) -> Option<&str> {
+    let mut urls = text
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("Url="))
+        .map(str::trim);
+    let url = urls.next()?;
+    urls.next().is_none().then_some(url)
+}
+
+/// The local definition of a known catalogue repository whose URL is the
+/// published one, so the added remote matches the catalogue it serves.
+pub(crate) fn catalog_descriptor(
+    repository: CatalogRepository,
+    paths: &[PathBuf],
+) -> Option<PathBuf> {
+    paths.iter().find_map(|path| {
+        let metadata = std::fs::metadata(path).ok()?;
+        if !metadata.is_file() || metadata.len() > 64 * 1024 {
+            return None;
+        }
+        let text = std::fs::read_to_string(path).ok()?;
+        (normalise_repository_url(descriptor_url(&text)?)
+            == normalise_repository_url(repository.url))
+        .then(|| path.clone())
+    })
+}
+
+/// The known catalogue repository an app's origin names, if any.
+pub(crate) fn known_catalog_repository(origin: &str) -> Option<CatalogRepository> {
+    KNOWN_CATALOG_REPOSITORIES
+        .iter()
+        .copied()
+        .find(|repository| repository.origin == origin)
+}
+
+/// Add a known catalogue repository (Flathub, enzimOS Apps) to the user
+/// installation from the system's own definition, as a fresh install does.
+pub(crate) fn add_catalog_remote_for_user(origin: &str) -> Result<(), String> {
+    let repository = known_catalog_repository(origin)
+        .ok_or_else(|| repository_failure(ADD_ACTION, origin, "not a known repository"))?;
+    let descriptor =
+        catalog_descriptor(repository, &catalog_descriptor_paths(origin)).ok_or_else(|| {
+            repository_failure(
+                ADD_ACTION,
+                origin,
+                "this system has no definition of the repository",
+            )
+        })?;
+    add_catalog_remote_with(&ProcessFlatpakExecutor::default(), repository, &descriptor)
+}
+
+// `--if-not-exists` keeps an existing user remote of that name; the read-back
+// then proves it is the catalogue's own repository rather than assuming so.
+pub(crate) fn add_catalog_remote_with(
+    executor: &dyn FlatpakExecutor,
+    repository: CatalogRepository,
+    descriptor: &Path,
+) -> Result<(), String> {
+    let name = repository.origin;
+    let mut args = crate::flatpak_args::FlatpakArgs::new("remote-add");
+    args.options([MutationScope::USER.option(), "--if-not-exists", "--from"]);
+    args.remote(name)
+        .map_err(|diagnostic| repository_failure(ADD_ACTION, name, &diagnostic))?;
+    args.literal_operand(&descriptor.to_string_lossy());
+    executor
+        .execute(&args.finish())
+        .map_err(|diagnostic| repository_failure(ADD_ACTION, name, &diagnostic))?;
+    let added = list_remotes_with_executor(false, executor)?
+        .into_iter()
+        .find(|remote| {
+            remote.name == name
+                && InstallScope::from_remote_options(&remote.options) == InstallScope::User
+        });
+    match added {
+        Some(remote) if matches_catalog_origin(&remote, name) => Ok(()),
+        Some(_) => Err(repository_failure(
+            ADD_ACTION,
+            name,
+            "a different repository with this name is already set up for your account",
+        )),
+        None => Err(repository_failure(
+            ADD_ACTION,
+            name,
+            "the repository did not appear in your installation",
+        )),
+    }
+}

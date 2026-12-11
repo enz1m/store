@@ -32,7 +32,7 @@
   <content_rating type="oars-1.1"/>
   <releases>
     <release version="0.1.21" date="2026-12-11">
-      <description><p>An app&#39;s support state comes from its repository: Supported, End of life (with a link to the app that replaces it, when named), or Unknown. Hide EOL hides only apps their repository marks as end of life.</p></description>
+      <description><p>An app&#39;s support state comes from its repository: Supported, End of life (with a link to the app that replaces it, when named), or Unknown. Hide EOL hides only apps their repository marks as end of life. When Flathub or enzimOS Apps is set up only system-wide, as for a newly added account, the app page offers Add repository, which sets it up for your account so apps can be installed.</p></description>
     </release>
     <release version="0.1.20" date="2026-12-10">
       <description><p>The catalogue refresh banner uses the info tone. The Library pages shown when the installed apps or the repositories cannot be read are translated.</p></description>

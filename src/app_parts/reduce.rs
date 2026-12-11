@@ -397,6 +397,10 @@ impl Store {
             Message::RemoteAdded(generation, result) => {
                 self.batch5_remote_added(generation, result)
             }
+            Message::AddCatalogRemote(origin) => self.batch5_add_catalog_remote(origin),
+            Message::CatalogRemoteAdded(origin, result) => {
+                self.batch5_catalog_remote_added(origin, result)
+            }
             Message::RemoveRemoteRequested(name) => self.batch5_remove_remote_requested(name),
             Message::RemoveRemoteConfirmEvent(event) => {
                 self.batch5_remove_remote_confirm_event(event)

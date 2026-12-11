@@ -303,3 +303,91 @@ fn a_failed_replacement_retains_the_old_repository_url() {
         "the failure names the repository: {error}"
     );
 }
+
+struct CatalogAddExecutor {
+    calls: std::sync::Mutex<Vec<String>>,
+    listing: &'static str,
+}
+
+impl FlatpakExecutor for CatalogAddExecutor {
+    fn execute(&self, args: &[String]) -> Result<String, String> {
+        let argv = args.join(" ");
+        self.calls.lock().unwrap().push(argv.clone());
+        if args.first().map(String::as_str) == Some("remotes") {
+            Ok(self.listing.to_owned())
+        } else {
+            Ok(String::new())
+        }
+    }
+}
+
+#[test]
+fn a_catalogue_descriptor_must_name_the_published_url() {
+    let dir = crate::test_scratch::path("catalog-descriptor");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let wrong = dir.join("wrong.flatpakrepo");
+    let twice = dir.join("twice.flatpakrepo");
+    let right = dir.join("right.flatpakrepo");
+    std::fs::write(
+        &wrong,
+        "[Flatpak Repo]\nUrl=https://example.invalid/repo/\n",
+    )
+    .unwrap();
+    std::fs::write(
+        &twice,
+        "[Flatpak Repo]\nUrl=https://dl.flathub.org/repo/\nUrl=https://example.invalid/\n",
+    )
+    .unwrap();
+    std::fs::write(
+        &right,
+        "[Flatpak Repo]\nTitle=Flathub\nUrl=https://dl.flathub.org/repo/\n",
+    )
+    .unwrap();
+    let missing = dir.join("missing.flatpakrepo");
+    assert_eq!(
+        catalog_descriptor(
+            FLATHUB_REPOSITORY,
+            &[missing, wrong.clone(), twice, right.clone()]
+        ),
+        Some(right)
+    );
+    assert_eq!(catalog_descriptor(FLATHUB_REPOSITORY, &[wrong]), None);
+    assert_eq!(
+        known_catalog_repository("flathub"),
+        Some(FLATHUB_REPOSITORY)
+    );
+    assert_eq!(known_catalog_repository("example"), None);
+}
+
+#[test]
+fn adding_a_catalogue_for_the_user_runs_one_user_remote_add_and_verifies_it() {
+    let descriptor = Path::new("/usr/share/flatpak/remotes.d/flathub.flatpakrepo");
+    let executor = CatalogAddExecutor {
+        calls: Default::default(),
+        listing: "flathub\tFlathub\thttps://dl.flathub.org/repo/\tsystem\n\
+                  flathub\tFlathub\thttps://dl.flathub.org/repo/\tuser\n",
+    };
+    add_catalog_remote_with(&executor, FLATHUB_REPOSITORY, descriptor).expect("added");
+    assert_eq!(
+        executor.calls.lock().unwrap()[0],
+        "remote-add --user --if-not-exists --from -- flathub \
+         /usr/share/flatpak/remotes.d/flathub.flatpakrepo"
+    );
+
+    // An existing user remote of that name pointing elsewhere is reported, not trusted.
+    let executor = CatalogAddExecutor {
+        calls: Default::default(),
+        listing: "flathub\tFlathub\thttps://example.invalid/repo/\tuser\n",
+    };
+    let error = add_catalog_remote_with(&executor, FLATHUB_REPOSITORY, descriptor).unwrap_err();
+    assert!(error.contains("different repository"), "{error}");
+
+    // Only the system remote after the add: the user installation did not change.
+    let executor = CatalogAddExecutor {
+        calls: Default::default(),
+        listing: "flathub\tFlathub\thttps://dl.flathub.org/repo/\tsystem\n",
+    };
+    let error = add_catalog_remote_with(&executor, FLATHUB_REPOSITORY, descriptor).unwrap_err();
+    assert!(error.contains("did not appear"), "{error}");
+}

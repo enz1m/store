@@ -5,6 +5,48 @@ use super::*;
 use iced::Task;
 
 impl Store {
+    pub(crate) fn batch5_add_catalog_remote(&mut self, origin: String) -> Task<Message> {
+        if self.catalog_remote_adding.is_some()
+            || services::known_catalog_repository(&origin).is_none()
+        {
+            return Task::none();
+        }
+        self.catalog_remote_adding = Some(origin.clone());
+        self.catalog_remote_error = None;
+        let key = self.remotes_read_request;
+        let task = self.read_owner.submit(key, {
+            let origin = origin.clone();
+            move |_ctx| services::add_catalog_remote_for_user(&origin)
+        });
+        let refused = origin.clone();
+        read_pool_task(
+            task,
+            move |result| Message::CatalogRemoteAdded(origin, result),
+            move |_error| {
+                Message::CatalogRemoteAdded(refused, Err(READ_POOL_REMOTE_REFUSAL.to_owned()))
+            },
+        )
+    }
+
+    pub(crate) fn batch5_catalog_remote_added(
+        &mut self,
+        origin: String,
+        result: Result<(), String>,
+    ) -> Task<Message> {
+        if self.catalog_remote_adding.as_deref() != Some(origin.as_str()) {
+            return Task::none();
+        }
+        self.catalog_remote_adding = None;
+        match result {
+            // The repository read decides what may be installed now.
+            Ok(()) => self.start_remotes_read(),
+            Err(error) => {
+                self.catalog_remote_error = Some(error);
+                Task::none()
+            }
+        }
+    }
+
     pub(crate) fn batch5_add_remote_dialog_event(
         &mut self,
         event: enzui_widgets::modal_host::ModalHostEvent,

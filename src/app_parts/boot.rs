@@ -190,6 +190,8 @@ impl Store {
             support_index: services::support::SupportIndex::default(),
             support_revision: 0,
             support_settled: false,
+            catalog_remote_adding: None,
+            catalog_remote_error: None,
             remotes_read_request: 0,
             remotes_load: default_remotes_load(),
             add_remote_form: if boot_add_remote {
