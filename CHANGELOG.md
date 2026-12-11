@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.21 — 2026-12-11
+
+- An app's support state comes from its repository: Supported, End of life (with a link to the app that replaces it, when named), or Unknown. Hide EOL hides only apps their repository marks as end of life.
+
 ## 0.1.20 — 2026-12-10
 
 - The catalogue refresh banner uses the info tone. The Library pages shown when the installed apps or the repositories cannot be read are translated.
