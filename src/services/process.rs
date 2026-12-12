@@ -23,6 +23,8 @@ use enzui_services::process_transport::{
 
 use super::OperationCancellation;
 
+mod proxy;
+
 /// Interval between cancellation-flag observations while a helper runs.
 const BRIDGE_POLL_INTERVAL: Duration = Duration::from_millis(20);
 
@@ -37,6 +39,11 @@ pub(crate) const FLATPAK_ENV_ALLOWLIST: &[&str] = &[
     "HOME",
     "XDG_DATA_HOME",
     "FLATPAK_USER_DIR",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
+    "GIO_USE_PROXY_RESOLVER",
+    "GIO_USE_PORTALS",
     "XDG_DATA_DIRS",
     "XDG_CONFIG_HOME",
     "XDG_CACHE_HOME",
@@ -184,6 +191,14 @@ pub(crate) fn build_request(
             request = request.env(*key, value);
         }
     }
+    if env_allowlist == FLATPAK_ENV_ALLOWLIST
+        && matches!(
+            args.first().map(String::as_str),
+            Some("remote-ls" | "remote-info" | "install" | "update")
+        )
+    {
+        request = with_proxy(request)?;
+    }
     if let Some(language) = language {
         request = request.env("LANG", language);
     }
@@ -193,6 +208,19 @@ pub(crate) fn build_request(
         request = request.env("LC_NUMERIC", "C");
     }
     Ok(request.current_dir(working_directory))
+}
+
+// The desktop publishes empty proxy and bypass values for automatic mode.
+// Off uses a wildcard bypass and manual mode supplies a concrete endpoint.
+pub(crate) fn with_proxy(mut request: ProcessRequest) -> Result<ProcessRequest, RouteFailure> {
+    if std::env::var("GIO_USE_PROXY_RESOLVER").as_deref() == Ok("portal")
+        && std::env::var("https_proxy").as_deref() == Ok("")
+        && std::env::var("no_proxy").as_deref() == Ok("")
+    {
+        let (endpoint, bypass) = proxy::automatic().ok_or(RouteFailure::Authority)?;
+        request = request.env("https_proxy", endpoint).env("no_proxy", bypass);
+    }
+    Ok(request)
 }
 
 // The owner-private directory the child runs in, from the framework runtime

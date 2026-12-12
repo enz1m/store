@@ -131,6 +131,11 @@ fn request_with_program(
         process::FLATPAK_ENV_ALLOWLIST,
     )
     .map_err(|_| "Permission service could not start".to_owned())?;
+    let process_request = match body["method"].as_str() {
+        Some("install.review" | "update.review") => process::with_proxy(process_request)
+            .map_err(|_| "Could not resolve the download proxy.".to_owned())?,
+        _ => process_request,
+    };
     let output = process::run_owned(process_request, cancellation)
         .map_err(|_| "Permission service was interrupted or did not respond".to_owned())?;
     let reply: Value = serde_json::from_slice(&output.stdout)
@@ -286,6 +291,7 @@ pub(crate) fn install(
         process::FLATPAK_ENV_ALLOWLIST,
     )
     .map_err(|_| "Installation worker could not start")?;
+    let request = process::with_proxy(request).map_err(|_| "Could not resolve the download proxy.")?;
     let mut line = Vec::new();
     let mut oversized = false;
     let output = process::run_owned_streaming(request, cancellation, |chunk| {
