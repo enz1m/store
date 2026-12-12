@@ -385,7 +385,7 @@ pub(crate) fn update_check_notice<'a>(store: &Store) -> Option<Element<'a, Messa
         lines = lines.push(
             enz_button(
                 if in_flight {
-                    crate::i18n::label("Checking…")
+                    crate::i18n::label("Checking for updates…")
                 } else {
                     crate::i18n::label(UPDATE_RETRY_LABEL)
                 },

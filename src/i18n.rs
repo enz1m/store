@@ -134,7 +134,7 @@ const MESSAGES: &[(&str, &str)] = &[
     ("Changelogs", "app-changelogs-944214"),
     ("Changes update this installed app's user policy and take effect on next launch.", "app-changes-update-this-installed-app-s-user-policy-and-take-effect--60aa83"),
     ("Checking packages and permissions for {}…", "app-checking-packages-and-permissions-for-5bcc55"),
-    ("Checking…", "app-checking-ec963f"),
+    ("Checking for updates…", "app-checking-ec963f"),
     ("Choose where Store finds apps. User repositories can be removed here; system repositories are managed by your distribution.", "app-choose-where-store-finds-apps-user-repositories-can-be-removed-h-9381a6"),
     ("Clear", "app-clear-83b12c"),
     ("Clear finished tasks", "app-clear-finished-tasks-6a5582"),
