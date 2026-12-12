@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.23 — 2026-12-12
+
+- Home and search load faster with fewer repeated requests, interrupted downloads resume, and retrying an install asks for approval again. Scrolling long lists reuses the rows already on screen, software rendering skips hidden work, and keyboard focus stays visible on selected rows and highlighted cards.
+
 ## 0.1.22 — 2026-12-12
 
 - Opens faster and uses less memory.
