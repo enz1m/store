@@ -98,7 +98,20 @@ struct ProgressSample {
 
 impl ProgressSample {
     fn progress(&self) -> f32 {
-        (self.percent_ten_thousandths as f32 / 1_000_000.0).clamp(0.0, 1.0)
+        let fraction = (self.percent_ten_thousandths as f32 / 1_000_000.0).clamp(0.0, 1.0);
+        // Flatpak restarts its percentage at each package, including runtimes.
+        if let Some((current, total)) = self
+            .phase
+            .as_deref()
+            .and_then(|phase| phase.split_whitespace().nth(1))
+            .and_then(|counter| counter.trim_end_matches(['.', '…']).split_once('/'))
+            .and_then(|(n, m)| Some((n.parse::<u32>().ok()?, m.parse::<u32>().ok()?)))
+            && current > 0
+            && current <= total
+        {
+            return ((current - 1) as f32 + fraction) / total as f32;
+        }
+        fraction
     }
 }
 

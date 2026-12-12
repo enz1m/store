@@ -260,6 +260,22 @@ exit 0\n",
 }
 
 #[test]
+fn progress_tracks_the_entire_package_sequence() {
+    for (line, expected) in [
+        ("Installing 1/4…  100%", 0.25),
+        ("Installing 2/4…  0%", 0.25),
+        ("Updating 3/4... 50%", 0.625),
+        ("Installing 0/0…  25%", 0.25),
+        ("Installing 5/4…  25%", 0.25),
+    ] {
+        assert_eq!(
+            parse_flatpak_progress_sample(line).unwrap().progress(),
+            expected
+        );
+    }
+}
+
+#[test]
 fn progress_parser_extracts_finer_signals_from_real_flatpak_formats() {
     let real_line = "Installing 1/7… █▌                     8%  9.9\u{00a0}kB/s  05:45";
     let sample = parse_flatpak_progress_sample(real_line).expect("parse real flatpak line");

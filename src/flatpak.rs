@@ -205,7 +205,8 @@ fn operation_stream(
             }
             let event = OpEvent::Progress {
                 id: progress_id.clone(),
-                progress: update.progress,
+                // Only the terminal reply verifies deployment and any overrides.
+                progress: update.progress.min(0.99),
                 message: update.message,
             };
             if let Some(event) = throttle.push(event, std::time::Instant::now())

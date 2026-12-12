@@ -34,6 +34,7 @@ rustix = { version = "1.1", features = ["fs", "process"] }
 resvg = { version = "0.45", default-features = false }
 flate2 = "1.1"
 sha2 = "0.10"
+tokio = { version = "1", features = ["time"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 enzui-wayland = { git = "https://github.com/enz1m/enzui.git", rev = "a4835f0e422765bce55ee4424ec9bd21d1b07cf1" }

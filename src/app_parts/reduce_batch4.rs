@@ -59,7 +59,11 @@ impl Store {
             Task::batch([self.dispatch_catalog_ingest(generation), detail])
         } else {
             self.loading_catalog = false;
-            Task::batch([self.ensure_initial_featured_image(), detail])
+            Task::batch([
+                self.ensure_initial_featured_image(),
+                detail,
+                self.start_catalog_icons(),
+            ])
         }
     }
 
@@ -77,15 +81,8 @@ impl Store {
             // catalogue a newer refresh is resolving.
             return Task::none();
         }
-        // A catalogue fetched now but pending its summary still needs icons;
-        // only a cached one has them already.
-        let fetched = !load.stale || load.index.extra_data_pending();
-        let icons = if fetched && load.error.is_none() && !load.index.is_empty() {
-            self.dispatch_catalog_icons(generation, &load.index)
-        } else {
-            Task::none()
-        };
-        Task::batch([self.apply_catalog_load(*load), icons])
+        let paint = self.apply_catalog_load(*load);
+        Task::batch([paint, self.start_catalog_icons()])
     }
 
     pub(crate) fn batch4_catalog_unavailable(
@@ -236,7 +233,49 @@ impl Store {
         self.open_search_popup()
     }
 
-    // Open the search popup on the current query, focused on its field.
+    pub(crate) fn search_field_text(&self) -> &str {
+        self.search_debounce
+            .as_ref()
+            .map_or(&self.search_query, |(q, _)| q)
+    }
+
+    pub(crate) fn edit_search(&mut self, query: String, popup: bool) -> Task<Message> {
+        self.search_revision = self.search_revision.wrapping_add(1);
+        let revision = self.search_revision;
+        // A small catalogue is cheaper to filter immediately. A route change
+        // or clearing the field should also take effect on this event.
+        if query.trim().is_empty()
+            || self.catalog_index.len() < 256
+            || (!popup && self.route != Route::Search)
+        {
+            self.search_debounce = None;
+            if popup {
+                self.search_query = query;
+                return self.refresh_search_popup();
+            }
+            return self.batch2_search_input(query);
+        }
+        let (task, handle) = Task::future(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+            Message::SearchSettled(revision)
+        })
+        .abortable();
+        self.search_debounce = Some((query, handle.abort_on_drop()));
+        task
+    }
+
+    pub(crate) fn commit_search_edit(&mut self, popup: bool) -> Task<Message> {
+        let Some((query, _)) = self.search_debounce.take() else {
+            return Task::none();
+        };
+        if popup {
+            self.search_query = query;
+            self.refresh_search_popup()
+        } else {
+            self.batch2_search_input(query)
+        }
+    }
+
     pub(crate) fn open_search_popup(&mut self) -> Task<Message> {
         self.search_popup_open = true;
         let icons = self.refresh_search_popup();
@@ -249,67 +288,33 @@ impl Store {
     // The popup's best matches for the query, computed once per edit rather
     // than on every frame; any of them still without an icon has it fetched.
     pub(crate) fn refresh_search_popup(&mut self) -> Task<Message> {
-        let rows = crate::model::search_rows_from(
+        let (rows, total) = crate::model::indexed_search(
             self.catalog_candidates().into_iter(),
             &self.search_query,
             self.filters,
             &self.support_index,
             &self.installed_ids(),
             &self.update_ids(),
+            Some((
+                &self.catalog_index,
+                crate::ui::search_popup::SEARCH_POPUP_RESULTS,
+            )),
         );
-        self.search_popup_total = rows.len();
-        self.search_popup_results = rows
-            .into_iter()
-            .take(crate::ui::search_popup::SEARCH_POPUP_RESULTS)
-            .collect();
-        let missing: Vec<services::AppEntry> = self.search_popup_results.clone();
-        self.fetch_row_icons(missing)
+        self.search_popup_total = total;
+        self.search_popup_results = rows;
+        self.row_icons = self.missing_icons(self.search_popup_results.iter());
+        self.pump_icons()
     }
 
-    // Fetch, off the UI thread, the icons of `entries` that have none and
-    // were not asked for already; they arrive as `RowIconsLoaded`.
-    pub(crate) fn fetch_row_icons(&mut self, entries: Vec<services::AppEntry>) -> Task<Message> {
-        let missing: Vec<services::AppEntry> = entries
-            .into_iter()
+    fn missing_icons<'a>(
+        &self,
+        entries: impl Iterator<Item = &'a AppEntry>,
+    ) -> std::collections::VecDeque<String> {
+        entries
             .filter(|entry| entry.icon_image.is_none() && !entry.icon_url.is_empty())
-            .filter(|entry| self.icons_requested.insert(entry.id.clone()))
-            .collect();
-        if missing.is_empty() {
-            return Task::none();
-        }
-        let Some(cache) = self.cache_cap() else {
-            return Task::none();
-        };
-        // The generation only labels the settlement; icons are applied
-        // whenever they arrive, since an icon is right for its app at any time.
-        let task = self.read_owner.submit(0, move |_ctx| {
-            services::cache_icons_for(cache.icons(), &missing, &|| false)
-                .into_iter()
-                .collect::<Vec<_>>()
-        });
-        read_pool_task(task, Message::RowIconsLoaded, |_| {
-            Message::RowIconsLoaded(Vec::new())
-        })
-    }
-
-    // Icons fetched for listed rows: onto the popup's matches, and into the
-    // catalogue so every list showing those apps has them.
-    pub(crate) fn apply_row_icons(
-        &mut self,
-        icons: Vec<(String, crate::bounded_image::RemoteImage)>,
-    ) {
-        if icons.is_empty() {
-            return;
-        }
-        let icons: std::collections::HashMap<_, _> = icons.into_iter().collect();
-        for entry in &mut self.search_popup_results {
-            if entry.icon_image.is_none()
-                && let Some(icon) = icons.get(&entry.id)
-            {
-                entry.icon_image = Some(crate::bounded_image::RenderImage::Remote(icon.clone()));
-            }
-        }
-        self.catalog_index.apply_icons(&icons);
+            .filter(|entry| !self.active_icons.contains(&entry.id))
+            .map(|entry| entry.id.clone())
+            .collect()
     }
 
     // A self-realising list scrolled: record the offset its next build
@@ -319,9 +324,7 @@ impl Store {
         geometry: &enzui_widgets::scroll_view::ScrollGeometryCell,
         offset: f32,
     ) -> Task<Message> {
-        // The widget usually published this offset already; set it anyway
-        // for a report that arrives first. Asking for icons is cheap when
-        // they are in hand or requested: `fetch_row_icons` skips those.
+        // A scroll report can arrive before the widget publishes its offset.
         if let Some(mut measured) = geometry.get()
             && measured.translation.y != offset
         {
@@ -345,14 +348,8 @@ impl Store {
         let pitch = crate::ui::chrome::row_pitch().max(1.0);
         let first = (offset / pitch).floor().max(0.0) as usize;
         let count = ((2.0 * height) / pitch).ceil() as usize + 1;
-        let visible: Vec<services::AppEntry> = self
-            .rows()
-            .iter()
-            .skip(first)
-            .take(count)
-            .cloned()
-            .collect();
-        self.fetch_row_icons(visible)
+        self.row_icons = self.missing_icons(self.rows().iter().skip(first).take(count));
+        self.pump_icons()
     }
 
     // Every result for the query, on the Search page with its filters; the

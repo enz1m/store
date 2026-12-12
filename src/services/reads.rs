@@ -78,9 +78,10 @@ pub(crate) fn list_enzimos_apps_cancellable(
     remotes: &[RemoteInfo],
     cache: Option<&crate::roots::CacheCapability>,
     cancellation: OperationCancellation,
+    preview: impl FnOnce(Vec<AppEntry>),
 ) -> Result<Vec<AppEntry>, String> {
     let executor = ProcessFlatpakExecutor::cancellable(cancellation.clone());
-    list_enzimos_apps(&executor, remotes, cache, &cancellation)
+    list_enzimos_apps(&executor, remotes, cache, &cancellation, preview)
 }
 
 fn list_enzimos_apps(
@@ -88,6 +89,7 @@ fn list_enzimos_apps(
     remotes: &[RemoteInfo],
     cache: Option<&crate::roots::CacheCapability>,
     cancellation: &OperationCancellation,
+    preview: impl FnOnce(Vec<AppEntry>),
 ) -> Result<Vec<AppEntry>, String> {
     let is_cancelled = &|| cancellation.is_cancelled();
     let mut sources = Vec::new();
@@ -127,11 +129,16 @@ fn list_enzimos_apps(
                         icons.hydrate_appstream(&mut entries, source, arch.trim(), is_cancelled);
                     }
                 }
-                if let Some(cache) = cache {
-                    hydrate_enzimos_icons(&mut entries, cache.icons(), is_cancelled);
-                }
                 if !entries.is_empty() && !is_cancelled() {
                     enrich_enzimos_listings(&mut entries, cancellation);
+                }
+                if let Some(cache) = cache
+                    && !is_cancelled()
+                    && entries.iter().any(|entry| entry.icon_image.is_none())
+                {
+                    // Show the resolved listings before fetching missing artwork.
+                    preview(entries.clone());
+                    hydrate_enzimos_icons(&mut entries, cache.icons(), is_cancelled);
                 }
                 return Ok(entries);
             }

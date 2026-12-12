@@ -1,6 +1,6 @@
 //! Search filters and row projections.
 
-use super::relevance::{DIRECT_MATCH, fold_case, match_tier, relevance_score};
+use super::relevance::{DIRECT_MATCH, SearchText, fold_case, relevance_score};
 use super::*;
 use std::cmp::Reverse;
 use std::collections::{HashMap, hash_map::Entry};
@@ -43,6 +43,7 @@ pub(crate) fn search_rows(
 }
 
 /// Search borrowed catalogue entries and clone only matching results.
+#[cfg(any(test, feature = "center"))]
 pub(crate) fn search_rows_from<'a>(
     candidates: impl Iterator<Item = &'a AppEntry>,
     query: &str,
@@ -51,15 +52,39 @@ pub(crate) fn search_rows_from<'a>(
     installed_ids: &[String],
     updates: &[String],
 ) -> Vec<AppEntry> {
+    indexed_search(
+        candidates,
+        query,
+        filters,
+        support,
+        installed_ids,
+        updates,
+        None,
+    )
+    .0
+}
+
+pub(crate) fn indexed_search<'a>(
+    candidates: impl Iterator<Item = &'a AppEntry>,
+    query: &str,
+    filters: SearchFilters,
+    support: &crate::services::support::SupportIndex,
+    installed_ids: &[String],
+    updates: &[String],
+    indexed: Option<(&crate::catalog::CatalogIndex, usize)>,
+) -> (Vec<AppEntry>, usize) {
     let q = fold_case(query.trim());
     if q.is_empty() {
-        return Vec::new();
+        return (Vec::new(), 0);
     }
 
     let mut index = HashMap::<&str, usize>::new();
     let mut best = Vec::<((bool, u32), u32, &AppEntry)>::new();
     for entry in candidates {
-        let tier = match_tier(entry, &q);
+        let tier = match indexed.and_then(|(catalog, _)| catalog.search_text(entry)) {
+            Some(text) => text.match_tier(&q),
+            None => SearchText::new(entry).match_tier(&q),
+        };
         if tier == 0 {
             continue;
         }
@@ -78,6 +103,11 @@ pub(crate) fn search_rows_from<'a>(
         }
 
         let rank = (entry.from_enzimos, relevance_score(entry, tier));
+        if indexed.is_some() {
+            // Store candidates already account for official and installed overrides.
+            best.push((rank, tier, entry));
+            continue;
+        }
         match index.entry(entry.id.as_str()) {
             Entry::Occupied(position) => {
                 let (best_rank, best_tier, best_entry) = &mut best[*position.get()];
@@ -104,14 +134,42 @@ pub(crate) fn search_rows_from<'a>(
             fold_case(&entry.name).into_owned(),
         )
     });
-    best.into_iter()
+    let total = best.len();
+    let rows = best
+        .into_iter()
+        .take(indexed.map_or(total, |(_, limit)| limit))
         .map(|(_, _, entry)| {
             let mut row = entry.clone();
             row.installed = installed_ids.contains(&row.id);
             row.update_available = updates.contains(&row.id);
             row
         })
-        .collect()
+        .collect();
+    (rows, total)
+}
+
+// Callers already supply unique IDs. Retain only the front of each popularity
+// ranking instead of sorting and cloning every entry to paint a preview.
+pub(crate) fn category_previews<'a>(
+    entries: impl Iterator<Item = &'a AppEntry>,
+) -> HashMap<String, (usize, Vec<&'a AppEntry>)> {
+    let mut groups = HashMap::<String, (usize, Vec<&AppEntry>)>::new();
+    for entry in entries {
+        let (count, rows) = groups
+            .entry(entry.category.to_ascii_lowercase())
+            .or_default();
+        *count += 1;
+        let pos = rows.partition_point(|other| {
+            other.downloads > entry.downloads
+                || (other.downloads == entry.downloads
+                    && other.name.to_ascii_lowercase() <= entry.name.to_ascii_lowercase())
+        });
+        if pos < crate::ui::search::CATEGORY_PREVIEW_CAP {
+            rows.insert(pos, entry);
+            rows.truncate(crate::ui::search::CATEGORY_PREVIEW_CAP);
+        }
+    }
+    groups
 }
 
 /// Filter borrowed catalogue entries without cloning the complete source.

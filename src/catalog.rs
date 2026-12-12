@@ -481,6 +481,10 @@ pub(crate) struct CatalogIndex {
     #[serde(skip)]
     by_id: HashMap<String, usize>,
     #[serde(skip)]
+    search: Vec<crate::model::SearchText>,
+    #[serde(skip)]
+    decoded: std::collections::VecDeque<usize>,
+    #[serde(skip)]
     content_hash: u64,
 }
 
@@ -535,6 +539,8 @@ impl CatalogIndex {
             })
             .collect();
         let mut index = Self {
+            decoded: Default::default(),
+            search: deduped.iter().map(crate::model::SearchText::new).collect(),
             entries: deduped,
             rails,
             fetched_at,
@@ -585,9 +591,17 @@ impl CatalogIndex {
                 true
             });
         }
+        self.decoded.clear();
+        self.search = entries.iter().map(crate::model::SearchText::new).collect();
         self.entries = entries;
         self.by_id = by_id;
         self.content_hash = crate::projection::hash_entries(&self.entries);
+    }
+
+    // A local or official listing may shadow an indexed ID with different text.
+    pub(crate) fn search_text(&self, entry: &AppEntry) -> Option<&crate::model::SearchText> {
+        let i = *self.by_id.get(&entry.id)?;
+        std::ptr::eq(&self.entries[i], entry).then(|| &self.search[i])
     }
 
     /// Every known app, once. The candidate set for search, Categories and
@@ -717,18 +731,29 @@ impl CatalogIndex {
         icons: &HashMap<String, crate::bounded_image::RemoteImage>,
     ) {
         let mut changed = false;
-        for entry in &mut self.entries {
-            if entry.icon_image.is_none()
-                && let Some(icon) = icons.get(&entry.id)
+        for (id, icon) in icons {
+            if let Some(&i) = self.by_id.get(id)
+                && self.entries[i].icon_image.is_none()
             {
-                entry.icon_image = Some(crate::bounded_image::RenderImage::Remote(icon.clone()));
+                if self.decoded.len() >= crate::startup_load::MAX_MEMORY_ICONS
+                    && let Some(old) = self.decoded.pop_front()
+                {
+                    self.entries[old].icon_image = None;
+                }
+                self.decoded.push_back(i);
+                self.entries[i].icon_image =
+                    Some(crate::bounded_image::RenderImage::Remote(icon.clone()));
                 changed = true;
             }
         }
-        // The hash keys the row projections: lists already projected from
-        // this index pick the new icons up only if it moves.
         if changed {
-            self.content_hash = crate::projection::hash_entries(&self.entries);
+            // An icon batch must invalidate older projections without rehashing
+            // every description on the UI thread.
+            use std::hash::{Hash, Hasher};
+            let mut hash = std::collections::hash_map::DefaultHasher::new();
+            self.content_hash.hash(&mut hash);
+            self.decoded.hash(&mut hash);
+            self.content_hash = hash.finish();
         }
     }
 }
@@ -805,7 +830,7 @@ pub(crate) fn ingest(source: &dyn CatalogSource, now: u64) -> Result<IngestRepor
 pub(crate) fn ingest_cancellable(
     source: &dyn CatalogSource,
     now: u64,
-    is_cancelled: &dyn Fn() -> bool,
+    is_cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<IngestReport, IngestError> {
     let mut requests = 0u32;
     let mut entries: Vec<AppEntry> = Vec::new();
@@ -867,16 +892,36 @@ pub(crate) fn ingest_cancellable(
             .collect(),
     ));
 
-    for kind in RailKind::FETCHED {
-        if is_cancelled() {
-            return Err(IngestError {
-                message: crate::services::CANCELLED_SUMMARY.to_owned(),
-                requests,
+    if is_cancelled() {
+        return Err(IngestError {
+            message: crate::services::CANCELLED_SUMMARY.to_owned(),
+            requests,
+        });
+    }
+    // Only the three fixed ranking requests overlap the summary. Join before
+    // publication so cancellation and the complete-catalogue check still apply.
+    let (rankings, (extra_data, summary_requests)) = std::thread::scope(|scope| {
+        let jobs = RailKind::FETCHED.map(|kind| {
+            let job = std::thread::Builder::new().spawn_scoped(scope, move || {
+                source.fetch_rail_cancellable(kind, is_cancelled)
             });
-        }
-        requests += 1;
-        let rail = source
-            .fetch_rail_cancellable(kind, is_cancelled)
+            (kind, job)
+        });
+        let summary = source.fetch_extra_data_apps_cancellable(is_cancelled);
+        let rankings = jobs.map(|(kind, job)| {
+            let result = match job {
+                Ok(job) => job
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+                Err(_) => source.fetch_rail_cancellable(kind, is_cancelled),
+            };
+            (kind, result)
+        });
+        (rankings, summary)
+    });
+    requests += summary_requests + rankings.len() as u32;
+    for (kind, result) in rankings {
+        let rail = result
             .map_err(|message| IngestError { message, requests })?
             .into_iter()
             .take(RAIL_CAP)
@@ -888,8 +933,6 @@ pub(crate) fn ingest_cancellable(
         rails.push((kind, ids));
     }
 
-    let (extra_data, summary_requests) = source.fetch_extra_data_apps_cancellable(is_cancelled);
-    requests += summary_requests;
     if is_cancelled() {
         return Err(IngestError {
             message: crate::services::CANCELLED_SUMMARY.to_owned(),

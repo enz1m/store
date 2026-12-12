@@ -266,7 +266,7 @@ pub(crate) fn view<'a>(store: &'a Store, rows: &'a [AppEntry], width: f32) -> El
     let mut head: Vec<Element<Message>> = Vec::new();
     {
         head.push(
-            enz_search_field(&store.search_query, Message::SearchInput)
+            enz_search_field(store.search_field_text(), Message::SearchInput)
                 .placeholder(crate::i18n::text("Search apps and descriptions…"))
                 .on_clear(Message::SearchCleared)
                 .on_submit(Message::SearchSubmitted)
@@ -610,12 +610,12 @@ pub(crate) fn categories_view<'a>(
         .into();
     }
 
-    let counts = store.category_counts();
+    let previews = model::category_previews(store.catalog_candidates().into_iter());
     // Empty categories must not consume browse slots with unreachable destinations.
     let populated: Vec<(&'static str, usize)> = BROWSE_CATEGORIES
         .iter()
         .filter_map(|key| {
-            let count = counts.get(*key).copied().unwrap_or(0);
+            let count = previews.get(*key)?.0;
             (count > 0).then_some((*key, count))
         })
         .collect();
@@ -649,28 +649,10 @@ pub(crate) fn categories_view<'a>(
 
     // Rows sit in grid cells, so they take the cell's density.
     let density = crate::ui::discover::section_row_density(width - 32.0);
-    let candidates: Vec<&AppEntry> = store.catalog_candidates();
 
     let mut body: Vec<Element<Message>> = Vec::new();
-    // Track which app ids have already appeared to avoid duplicating an app
-    // across category sections.
-    let mut seen_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
-
     for (key, count) in &populated {
-        // Get apps in this category, ranked by downloads (popularity from
-        // catalogue metadata, not fixture order).
-        let cat_rows = model::category_rows_from(candidates.iter().copied(), key);
-        // Candidates have unique IDs and one category, so a populated category retains rows after cross-section deduplication.
-        let unique_rows: Vec<AppEntry> = cat_rows
-            .iter()
-            .filter(|e| !seen_ids.contains(&e.id))
-            .take(CATEGORY_PREVIEW_CAP)
-            .cloned()
-            .collect();
-        // Track shown ids.
-        for e in &unique_rows {
-            seen_ids.insert(e.id.clone());
-        }
+        let unique_rows = &previews[*key].1;
 
         // The complete heading band is one route affordance. Keeping the
         // count inside the same title-height line box fixes its optical
@@ -716,13 +698,14 @@ pub(crate) fn categories_view<'a>(
 
         // Share Discover's grid so capped category rows align with their headings.
         let cells: Vec<enzui_widgets::responsive_grid::CellFn<'a, Message>> = unique_rows
-            .into_iter()
+            .iter()
+            .copied()
             .map(|entry| {
                 let operations = &store.operations;
                 let repositories = store.repository_answer();
                 let f: enzui_widgets::responsive_grid::CellFn<'a, Message> = Box::new(move || {
                     result_row_with_operation(
-                        &entry,
+                        entry,
                         density,
                         crate::operation_for_in(operations, &entry.id),
                         None,

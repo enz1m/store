@@ -60,6 +60,7 @@ fn exact_attempt_cancel_signals_once_and_stays_visible_until_terminal_settlement
     );
     assert!(store.operations[0].finished);
     assert_eq!(store.operations[0].cancel, CancelState::Cancelled);
+    assert!(store.operations[0].progress < 1.0);
     assert!(!store.operation_cancels.contains_key(&id));
     assert_eq!(
         nodes(&store)

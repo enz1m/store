@@ -150,8 +150,11 @@ pub(crate) struct Store {
     /// The popup's best matches for `search_query`, and how many there are.
     pub(crate) search_popup_results: Vec<services::AppEntry>,
     pub(crate) search_popup_total: usize,
-    /// Apps whose icons a list has asked for, so scrolling asks only once.
-    pub(crate) icons_requested: std::collections::HashSet<String>,
+    pub(crate) search_debounce: Option<(String, iced::task::Handle)>,
+    pub(crate) search_revision: u64,
+    pub(crate) row_icons: std::collections::VecDeque<String>,
+    pub(crate) home_icons: std::collections::VecDeque<String>,
+    pub(crate) active_icons: Vec<String>,
     /// Set when the recent-search file was refused whole; automatic writes are
     /// blocked and the search UI offers retry/retire (Cluster A recovery).
     pub recent_searches_unavailable: Option<services::RecentSearchesUnavailable>,

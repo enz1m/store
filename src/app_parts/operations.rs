@@ -260,6 +260,8 @@ impl Store {
         kind: OpKind,
         delete_data: bool,
     ) -> Task<Message> {
+        // Consume a confirmation even on refusal. A later retry needs a new review.
+        let confirmation = self.confirmed_install.take();
         if self
             .operations
             .iter()
@@ -282,7 +284,7 @@ impl Store {
             return self.refuse_operation(&app_id, &name, kind, OPERATION_BUSY.to_owned());
         }
         let reviewed_install = if matches!(kind, OpKind::Install | OpKind::Update) {
-            match self.confirmed_install.take().filter(|review| {
+            match confirmation.filter(|review| {
                 review.app_id == app_id && review.update == (kind == OpKind::Update)
             }) {
                 Some(review) => Some(review),
@@ -434,7 +436,9 @@ impl Store {
                     op.is_in_flight() && op.app_id == id.app_id && op.attempt == id.attempt
                 }) {
                     op.finished = true;
-                    op.progress = 1.0;
+                    if succeeded {
+                        op.progress = 1.0;
+                    }
                     op.message = match terminal {
                         flatpak::OperationTerminal::Succeeded => op.kind.past().to_owned(),
                         flatpak::OperationTerminal::SucceededNoted(note) => {

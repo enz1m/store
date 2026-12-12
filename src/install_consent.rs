@@ -1446,6 +1446,27 @@ mod tests {
     }
 
     #[test]
+    fn a_full_worker_pool_cannot_leave_consent_for_a_later_attempt() {
+        let mut store = store();
+        let request = Message::InstallRequested("org.test.Consent".into(), "Consent".into());
+        let _ = store.update(request.clone());
+        assert!(store.install_consent.is_some());
+        for attempt in 1..=crate::OPERATION_CONCURRENCY_LIMIT {
+            store.operation_cancels.insert(
+                crate::model::OperationId::new("org.test.Other", attempt as u64),
+                Default::default(),
+            );
+        }
+        approve_fixture(&mut store);
+        assert!(store.confirmed_install.is_none());
+        assert!(store.operations.iter().all(|op| op.finished));
+        store.operation_cancels.clear();
+        let _ = store.update(request);
+        assert!(store.install_consent.is_some());
+        assert!(store.operations.iter().all(|op| op.finished));
+    }
+
+    #[test]
     fn explicit_review_confirmation_starts_only_the_named_install() {
         let mut store = store();
         let _ = store.update(Message::InstallRequested(

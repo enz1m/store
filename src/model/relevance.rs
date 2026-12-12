@@ -66,38 +66,63 @@ pub(crate) fn fold_case(text: &str) -> Cow<'_, str> {
     Cow::Owned(folded)
 }
 
-/// The match tier alone, without boosts. 0 = no match.
-///
-/// `query` must already be trimmed and folded with [`fold_case`] by the caller.
-pub(crate) fn match_tier(entry: &AppEntry, query: &str) -> u32 {
-    let name = fold_case(&entry.name);
-    if *name == *query
-        || entry
-            .id
-            .rsplit_once('.')
-            .is_some_and(|(_, name)| fold_case(name) == query)
-    {
-        100
-    } else if name.starts_with(query) {
-        80
-    } else if name
-        .split(|c: char| !c.is_alphanumeric())
-        .any(|word| word.starts_with(query))
-    {
-        70
-    } else if name.contains(query) {
-        60
-    } else if fold_case(&entry.id).contains(query) {
-        // Reverse-DNS and binary-name matches count even when display text omits them.
-        50
-    } else if entry.tags.iter().any(|t| fold_case(t).contains(query)) {
-        45
-    } else if fold_case(&entry.summary).contains(query) {
-        DIRECT_MATCH
-    } else if fold_case(&entry.description).contains(query) {
-        10
-    } else {
-        0
+#[derive(Clone, Debug)]
+pub(crate) struct SearchText {
+    name: String,
+    id: String,
+    tags: Vec<String>,
+    summary: String,
+    description: String,
+}
+
+impl SearchText {
+    pub(crate) fn new(entry: &AppEntry) -> Self {
+        Self {
+            name: fold_case(&entry.name).into_owned(),
+            id: fold_case(&entry.id).into_owned(),
+            tags: entry
+                .tags
+                .iter()
+                .map(|t| fold_case(t).into_owned())
+                .collect(),
+            summary: fold_case(&entry.summary).into_owned(),
+            description: fold_case(&entry.description).into_owned(),
+        }
+    }
+
+    /// The match tier alone, without boosts. 0 = no match.
+    ///
+    /// `query` must already be trimmed and folded with [`fold_case`] by the caller.
+    pub(crate) fn match_tier(&self, query: &str) -> u32 {
+        let name = self.name.as_str();
+        if *name == *query
+            || self
+                .id
+                .rsplit_once('.')
+                .is_some_and(|(_, name)| name == query)
+        {
+            100
+        } else if name.starts_with(query) {
+            80
+        } else if name
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|word| word.starts_with(query))
+        {
+            70
+        } else if name.contains(query) {
+            60
+        } else if self.id.contains(query) {
+            // Reverse-DNS and binary-name matches count even when display text omits them.
+            50
+        } else if self.tags.iter().any(|t| t.contains(query)) {
+            45
+        } else if self.summary.contains(query) {
+            DIRECT_MATCH
+        } else if self.description.contains(query) {
+            10
+        } else {
+            0
+        }
     }
 }
 

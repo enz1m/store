@@ -26,13 +26,16 @@ pub(crate) use permissions::PermissionDefault;
 pub(crate) use ratings::{
     content_rating_overall, format_age, verification_icon, verification_label,
 };
-pub(crate) use relevance::format_installs;
+pub(crate) use relevance::{SearchText, format_installs};
 pub(crate) use remotes::{AddRemoteForm, RemoteConflict, is_valid_remote_url, validate_remote};
 #[cfg(test)]
 pub(crate) use search::search_rows;
+#[cfg(any(test, feature = "center"))]
+pub(crate) use search::search_rows_from;
 pub(crate) use search::{
-    SearchFilters, category_rows_from, foss_filter_aria_label, hide_eol_filter_aria_label,
-    installed_filter_aria_label, search_rows_from, verified_filter_aria_label,
+    SearchFilters, category_previews, category_rows_from, foss_filter_aria_label,
+    hide_eol_filter_aria_label, indexed_search, installed_filter_aria_label,
+    verified_filter_aria_label,
 };
 pub(crate) use sorting::{
     CatalogSort, CollectionKind, LibrarySort, catalog_sorted_rows, library_rows,

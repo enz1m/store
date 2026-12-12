@@ -167,12 +167,20 @@ impl Store {
     pub(crate) fn read_enzimos_catalogue(&self, request: u64) -> Task<Message> {
         let cache = self.cache_cap();
         let remotes = self.remotes.clone();
-        flatpak::owned_read_task(
+        let (mut preview, listings) = iced::futures::channel::mpsc::channel(1);
+        let complete = flatpak::owned_read_task(
             self.read_owner.dispatcher(),
             request,
             services::OperationCancellation::default(),
             move |cancellation| {
-                services::list_enzimos_apps_cancellable(&remotes, cache.as_ref(), cancellation)
+                services::list_enzimos_apps_cancellable(
+                    &remotes,
+                    cache.as_ref(),
+                    cancellation,
+                    |apps| {
+                        let _ = preview.try_send(Message::EnzimosListings(request, apps));
+                    },
+                )
             },
             move |result| Message::EnzimosCatalogueLoaded {
                 request,
@@ -182,7 +190,8 @@ impl Store {
                 request,
                 apps: None,
             },
-        )
+        );
+        Task::batch([Task::run(listings, std::convert::identity), complete])
     }
 
     pub(crate) fn read_support_index(&self, request: u64) -> Task<Message> {

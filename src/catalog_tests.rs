@@ -204,3 +204,115 @@ fn library_summary_sizes_only_the_filtered_apps() {
         &crate::model::library_total_size(&store.installed)
     ));
 }
+
+#[test]
+fn boot_reuses_a_fresh_catalogue_but_rechecks_expired_and_future_stamps() {
+    let cache =
+        crate::roots::CacheCapability::for_test(&crate::test_scratch::path("boot-cache")).unwrap();
+    let disk = crate::catalog::cache_store(Some(&cache)).unwrap();
+    let now = 100_000;
+    let phase = |time| crate::load_catalog_cache_phase(Some(cache.clone()), time, false, &|| false);
+    assert!(phase(now).needs_ingest);
+    let load = crate::refresh_catalog_with_source(
+        &http_tests::successful_http_source(),
+        now,
+        Some(&disk),
+        None,
+        false,
+        &|| false,
+    );
+    assert_eq!(phase(now).paint.index, load.index);
+    assert!(!phase(now).needs_ingest);
+    assert!(phase(now - 1).needs_ingest);
+    assert!(phase(now + crate::catalog::CATALOG_TTL_SECS + 1).needs_ingest);
+}
+
+#[test]
+fn search_settles_only_the_latest_edit_and_enter_commits_immediately() {
+    let (mut store, ()) = Store::boot_for_test();
+    let entries = (0..300).map(|i| crate::services::AppEntry {
+        name: format!("Straße {i}"),
+        id: format!("org.example.App{i}"),
+        category: "game".into(),
+        downloads: i,
+        ..Default::default()
+    });
+    let index = CatalogIndex::build(entries, [], 1, 300);
+    let _ = store.update(Message::CatalogLoaded(Box::new(CatalogLoad::fresh(
+        index, 0,
+    ))));
+    store.search_popup_open = true;
+    let _ = store.update(Message::SearchPopupInput("wrong".into()));
+    let old = store.search_revision;
+    let _ = store.update(Message::SearchPopupInput("STRASSE".into()));
+    let _ = store.update(Message::SearchSettled(old));
+    assert_ne!(store.search_query, "wrong");
+    assert_eq!(store.search_field_text(), "STRASSE");
+    let _ = store.update(Message::SearchSettled(store.search_revision));
+    assert_eq!(store.search_popup_total, 300);
+    assert_eq!(
+        store.search_popup_results.len(),
+        crate::ui::search_popup::SEARCH_POPUP_RESULTS
+    );
+    let _ = store.update(Message::SearchPopupInput("Straße 299".into()));
+    let _ = store.update(Message::SearchPopupShowAll);
+    assert_eq!(store.rows().len(), 1);
+    let candidates = store.catalog_candidates();
+    let previews = crate::model::category_previews(candidates.iter().copied());
+    let full = crate::model::category_rows_from(candidates.into_iter(), "game");
+    assert_eq!(previews["game"].0, full.len());
+    assert!(
+        previews["game"]
+            .1
+            .iter()
+            .copied()
+            .eq(full.iter().take(crate::ui::search::CATEGORY_PREVIEW_CAP))
+    );
+}
+
+#[test]
+fn incremental_icons_update_visible_rows_without_ranking_again_and_evict_old_images() {
+    let (mut store, ()) = Store::boot_for_test();
+    let limit = crate::startup_load::MAX_MEMORY_ICONS;
+    let entries = (0..=limit).map(|i| crate::services::AppEntry {
+        name: format!("Game {i}"),
+        id: format!("org.example.App{i}"),
+        category: "game".into(),
+        ..Default::default()
+    });
+    let index = CatalogIndex::build(entries, [], 1, limit as u32 + 1);
+    let _ = store.update(Message::CatalogLoaded(Box::new(CatalogLoad::fresh(
+        index, 0,
+    ))));
+    let _ = store.update(Message::CategorySelected("game".into()));
+    let image = crate::bounded_image::decode_local_svg_icon(
+        br#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>"#,
+        &|| false,
+    )
+    .unwrap();
+    let builds = store.projection_builds.get();
+    for i in 0..=limit {
+        let _ = store.update(Message::CatalogIconsLoaded {
+            generation: store.catalog_generation,
+            icons: [(format!("org.example.App{i}"), image.clone())].into(),
+        });
+    }
+    assert!(
+        store
+            .rows()
+            .iter()
+            .find(|r| r.id == "org.example.App0")
+            .unwrap()
+            .icon_image
+            .is_none()
+    );
+    assert_eq!(
+        store
+            .rows()
+            .iter()
+            .filter(|e| e.icon_image.is_some())
+            .count(),
+        limit
+    );
+    assert_eq!(store.projection_builds.get(), builds);
+}

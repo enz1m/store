@@ -10,6 +10,7 @@ impl Store {
         // and refresh the scroll. The query is *not* re-committed here
         // (it is already in the history); it is committed again only if
         // the user submits it afresh.
+        self.search_debounce = None;
         self.search_query = query;
         let to_top = Self::scroll_geometry_to_top(&self.search_scroll, SEARCH_LIST_ID);
         if !self.search_query.trim().is_empty() && self.route != Route::Search {

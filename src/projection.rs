@@ -164,14 +164,18 @@ impl RowProjection {
                 rows
             }
             // Borrow the complete catalogue and clone only matching rows.
-            Route::Search => crate::model::search_rows_from(
-                store.catalog_candidates().into_iter(),
-                &store.search_query,
-                store.filters,
-                &store.support_index,
-                &store.installed_ids(),
-                &store.update_ids(),
-            ),
+            Route::Search => {
+                crate::model::indexed_search(
+                    store.catalog_candidates().into_iter(),
+                    &store.search_query,
+                    store.filters,
+                    &store.support_index,
+                    &store.installed_ids(),
+                    &store.update_ids(),
+                    Some((&store.catalog_index, usize::MAX)),
+                )
+                .0
+            }
             Route::Categories => match &store.browse_category {
                 Some(key) => {
                     let mut r = crate::model::category_rows_from(
@@ -211,6 +215,23 @@ impl RowProjection {
             rows,
             popular: Vec::new(),
         }
+    }
+
+    // A decoded icon cannot change list membership or order. Patch both
+    // arrivals and evictions without ranking and cloning the list again.
+    pub(crate) fn refresh_icons(
+        &mut self,
+        index: &crate::catalog::CatalogIndex,
+        key: ProjectionKey,
+    ) {
+        for row in &mut self.rows {
+            if !row.from_enzimos
+                && let Some(entry) = index.entry(&row.id)
+            {
+                row.icon_image = entry.icon_image.clone();
+            }
+        }
+        self.key = Some(key);
     }
 
     pub(crate) fn rows(&self) -> &[AppEntry] {

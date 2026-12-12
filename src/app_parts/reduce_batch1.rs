@@ -211,17 +211,25 @@ impl Store {
         }
         let cancellation = self.detail_cancellation.clone();
         let screenshot_app = app_id.clone();
+        let (mut send, previews) = iced::futures::channel::mpsc::channel(3);
         let task = self.detail_owner.submit(generation, move |ctx| {
             services::cache_screenshot_records_at(
                 &cache,
                 &app_id,
                 generation,
                 &screenshot_candidates,
+                |shots| {
+                    let _ = send.try_send(Message::ScreenshotPreview(
+                        app_id.clone(),
+                        generation,
+                        shots.to_vec(),
+                    ));
+                },
                 &|| ctx.is_cancelled() || cancellation.is_cancelled(),
             )
         });
         let refused_app = screenshot_app.clone();
-        read_pool_task(
+        let terminal = read_pool_task(
             task,
             move |result| Message::ScreenshotsLoaded {
                 app_id: screenshot_app,
@@ -238,7 +246,8 @@ impl Store {
                     _ => services::ScreenshotFetchResult::Failed,
                 },
             },
-        )
+        );
+        Task::batch([Task::run(previews, std::convert::identity), terminal])
     }
 
     pub(crate) fn batch1_verification_retry_requested(&mut self, app_id: String) -> Task<Message> {
@@ -310,7 +319,9 @@ impl Store {
         if !self.detail_read_is_current(&app_id, generation) {
             return Task::none();
         }
+        let viewer = self.screenshot_viewer;
         self.apply_screenshot_result(result);
+        self.screenshot_viewer = viewer.filter(|&i| i < self.screenshots.len());
         Task::none()
     }
 

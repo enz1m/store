@@ -233,10 +233,10 @@ pub(crate) struct CatalogCachePhase {
     pub(crate) needs_ingest: bool,
 }
 
-// Cached catalogs paint with disk icons; network refreshes run independently.
+// A stale catalogue keeps its disk icons while the worker waits on the network.
 pub(crate) fn load_catalog_cache_phase(
     cache: Option<roots::CacheCapability>,
-    _now: u64,
+    now: u64,
     fixture: bool,
     is_cancelled: &dyn Fn() -> bool,
 ) -> CatalogCachePhase {
@@ -253,12 +253,17 @@ pub(crate) fn load_catalog_cache_phase(
     }
     let cache_load_error = cache_read.user_summary;
     let mut cached = cache_read.index;
-    hydrate_cached_icons(&mut cached, cache.as_ref(), is_cancelled);
+    let needs_ingest = cached.is_empty()
+        || cached.fetched_at() > now
+        || cached.is_stale(now, catalog::CATALOG_TTL_SECS);
+    if needs_ingest && !cached.is_empty() {
+        hydrate_cached_icons(&mut cached, cache.as_ref(), is_cancelled);
+    }
     let mut paint = catalog::CatalogLoad::fresh(cached, 0);
     paint.cache_load_error = cache_load_error;
     CatalogCachePhase {
         paint,
-        needs_ingest: true,
+        needs_ingest,
     }
 }
 
@@ -266,7 +271,7 @@ pub(crate) fn load_catalog_cache_phase(
 pub(crate) fn refresh_catalog_from(
     cache: Option<roots::CacheCapability>,
     source: std::sync::Arc<dyn catalog::CatalogSource>,
-    is_cancelled: &dyn Fn() -> bool,
+    is_cancelled: &(dyn Fn() -> bool + Sync),
 ) -> catalog::CatalogLoad {
     let fixture = services::fixture_enabled();
     refresh_catalog_with_source(
@@ -435,7 +440,7 @@ pub(crate) fn refresh_catalog_with_source(
     cache: Option<&enzui_core::persist::Store<catalog::CatalogIndex>>,
     icons: Option<&roots::CacheCapability>,
     fixture: bool,
-    is_cancelled: &dyn Fn() -> bool,
+    is_cancelled: &(dyn Fn() -> bool + Sync),
 ) -> catalog::CatalogLoad {
     if fixture {
         return fixture_catalog_load();
@@ -467,7 +472,7 @@ pub(crate) fn ingest_catalog_into(
     now: u64,
     cache: Option<&enzui_core::persist::Store<catalog::CatalogIndex>>,
     previous: &catalog::CatalogIndex,
-    is_cancelled: &dyn Fn() -> bool,
+    is_cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<catalog::CatalogLoad, catalog::IngestError> {
     let mut report = catalog::ingest_cancellable(source, now, is_cancelled)?;
     // A summary outage keeps the last good marks; the saved index stays
@@ -506,13 +511,14 @@ pub(crate) fn visible_icon_entries(index: &catalog::CatalogIndex) -> Vec<AppEntr
             entries.push(entry);
         }
     }
+    let previews = model::category_previews(index.entries().iter());
     for category in model::BROWSE_CATEGORIES {
-        for entry in model::category_rows_from(index.entries().iter(), category)
-            .into_iter()
-            .take(ui::search::CATEGORY_PREVIEW_CAP)
-        {
+        let Some((_, rows)) = previews.get(*category) else {
+            continue;
+        };
+        for &entry in rows {
             if seen.insert(entry.id.clone()) {
-                entries.push(entry);
+                entries.push(entry.clone());
             }
         }
     }

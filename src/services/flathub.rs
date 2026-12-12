@@ -483,6 +483,7 @@ pub(crate) fn cache_screenshot_records_at(
     app_id: &str,
     generation: u64,
     records: &[FlathubScreenshot],
+    mut preview: impl FnMut(&[Screenshot]),
     is_cancelled: &dyn Fn() -> bool,
 ) -> ScreenshotFetchResult {
     if records.is_empty() {
@@ -516,6 +517,13 @@ pub(crate) fn cache_screenshot_records_at(
             }
             ScreenshotOutcome::Missing => missing = true,
             ScreenshotOutcome::Cancelled => return ScreenshotFetchResult::Cancelled,
+        }
+        // Keep stale labels on the terminal result. Only publish fresh prefixes.
+        if !cached_stale
+            && !shots.is_empty()
+            && shots.len() < records.len().min(MAX_DETAIL_SCREENSHOTS)
+        {
+            preview(&shots);
         }
     }
     if shots.is_empty() {
