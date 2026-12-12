@@ -5,6 +5,36 @@ use super::*;
 use iced::Task;
 
 impl Store {
+    fn fresh_enzimos_app(&self, id: &str) -> bool {
+        self.installed_known
+            && !self.loading_installed
+            && !self.is_installed(id)
+            && !self.is_system_app(id)
+            && self.enzimos_apps.iter().any(|entry| entry.id == id)
+    }
+
+    pub(crate) fn can_prepare_enzimos_install(&self, id: &str) -> bool {
+        self.fresh_enzimos_app(id)
+            && self
+                .repository_answer()
+                .can_prepare(services::ENZIMOS_REPOSITORY.origin)
+    }
+
+    pub(crate) fn resume_catalog_install(&mut self) -> Task<Message> {
+        if self.catalog_remote_adding.is_none()
+            && let Some(pending) = self.pending_catalog_install.take()
+            && self.route == pending.route
+            && self.detail_generation == pending.generation
+            && self.fresh_enzimos_app(&pending.id)
+            && self
+                .install_remote(&pending.id)
+                .is_some_and(|remote| remote.name == services::ENZIMOS_REPOSITORY.origin)
+        {
+            return self.start_operation(pending.id, pending.name, OpKind::Install);
+        }
+        Task::none()
+    }
+
     pub(crate) fn batch5_add_catalog_remote(&mut self, origin: String) -> Task<Message> {
         if self.catalog_remote_adding.is_some()
             || services::known_catalog_repository(&origin).is_none()
@@ -41,6 +71,9 @@ impl Store {
             // The repository read decides what may be installed now.
             Ok(()) => self.start_remotes_read(),
             Err(error) => {
+                if self.pending_catalog_install.take().is_some() && self.route != Route::Detail {
+                    self.last_error = Some(error.clone());
+                }
                 self.catalog_remote_error = Some(error);
                 Task::none()
             }

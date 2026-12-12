@@ -229,7 +229,7 @@ fn catalogue_row<'a>(
         // Offer Install only with authoritative writable source-repository evidence.
         // The glyph button on every list; the app page's filled Install
         // stays the one primary call to action.
-        match repositories.authorization(&entry.origin).refusal() {
+        match repositories.install_refusal(&entry.origin) {
             None => chrome::discover_install(entry),
             Some(refusal) => crate::ui::library::refusal_chip(refusal),
         }

@@ -397,12 +397,14 @@ impl Store {
                 self.enrich_installed();
                 tasks.push(self.read_enzimos_catalogue(request));
                 tasks.push(self.read_support_index(request));
+                tasks.push(self.resume_catalog_install());
                 tasks.push(self.resume_catalog_detail());
                 if self.search_popup_open {
                     tasks.push(self.refresh_search_popup());
                 }
             }
             Err(error) => {
+                self.pending_catalog_install = None;
                 self.remotes_load = services::RemoteLoad::Failed(error);
             }
         }

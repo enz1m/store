@@ -317,6 +317,15 @@ pub(crate) fn catalog_descriptor(
             return None;
         }
         let text = std::fs::read_to_string(path).ok()?;
+        // Automatic setup trusts the complete published definition, including its signing key.
+        if repository == ENZIMOS_REPOSITORY {
+            use sha2::{Digest, Sha256};
+            if format!("{:x}", Sha256::digest(text.as_bytes()))
+                != "d9628aee0aaca7826c9410719b1d72daefe9d55ffc9a813c831b7ff7979c89ff"
+            {
+                return None;
+            }
+        }
         (normalise_repository_url(descriptor_url(&text)?)
             == normalise_repository_url(repository.url))
         .then(|| path.clone())
@@ -344,7 +353,11 @@ pub(crate) fn add_catalog_remote_for_user(origin: &str) -> Result<(), String> {
                 "this system has no definition of the repository",
             )
         })?;
-    add_catalog_remote_with(&ProcessFlatpakExecutor::default(), repository, &descriptor)
+    let executor = ProcessFlatpakExecutor {
+        program: default_flatpak_program(),
+        ..ProcessFlatpakExecutor::default()
+    };
+    add_catalog_remote_with(&executor, repository, &descriptor)
 }
 
 // `--if-not-exists` keeps an existing user remote of that name; the read-back
@@ -357,6 +370,9 @@ pub(crate) fn add_catalog_remote_with(
     let name = repository.origin;
     let mut args = crate::flatpak_args::FlatpakArgs::new("remote-add");
     args.options([MutationScope::USER.option(), "--if-not-exists", "--from"]);
+    if repository == ENZIMOS_REPOSITORY {
+        args.options(["--no-follow_redirect", "--no-authenticator-install"]);
+    }
     args.remote(name)
         .map_err(|diagnostic| repository_failure(ADD_ACTION, name, &diagnostic))?;
     args.literal_operand(&descriptor.to_string_lossy());

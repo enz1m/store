@@ -391,3 +391,30 @@ fn adding_a_catalogue_for_the_user_runs_one_user_remote_add_and_verifies_it() {
     let error = add_catalog_remote_with(&executor, FLATHUB_REPOSITORY, descriptor).unwrap_err();
     assert!(error.contains("did not appear"), "{error}");
 }
+
+#[test]
+fn automatic_setup_skips_a_changed_key_and_uses_the_packaged_definition() {
+    let dir = crate::test_scratch::path("official-catalogue");
+    std::fs::create_dir_all(&dir).unwrap();
+    let changed = dir.join("changed.flatpakrepo");
+    let definition = Path::new("tests/fixtures/enzimos.flatpakrepo");
+    let text = std::fs::read_to_string(definition).unwrap();
+    std::fs::write(&changed, text.replace("GPGKey=", "GPGKey=AAAA")).unwrap();
+    assert_eq!(
+        catalog_descriptor(ENZIMOS_REPOSITORY, &[changed.clone(), definition.into()]),
+        Some(definition.into())
+    );
+    assert_eq!(catalog_descriptor(ENZIMOS_REPOSITORY, &[changed]), None);
+    assert!(catalog_descriptor_paths("enzimos").contains(&PathBuf::from(
+        "/usr/share/flatpak/remotes.d/enzimos.flatpakrepo"
+    )));
+    let executor = CatalogAddExecutor {
+        calls: Default::default(),
+        listing: "enzimos\tenzimOS Apps\thttps://flatpak.enzim.dev/repo/\tuser\n",
+    };
+    add_catalog_remote_with(&executor, ENZIMOS_REPOSITORY, definition).unwrap();
+    assert_eq!(
+        executor.calls.lock().unwrap()[0],
+        "remote-add --user --if-not-exists --from --no-follow_redirect --no-authenticator-install -- enzimos tests/fixtures/enzimos.flatpakrepo"
+    );
+}

@@ -502,7 +502,7 @@ fn featured_panel<'a>(
             banner_open(store, entry, brand, palette)
         } else {
             // Featured installation requires a source repository this build can mutate.
-            match repositories.authorization(&entry.origin).refusal() {
+            match repositories.install_refusal(&entry.origin) {
                 None => banner_install(entry, brand, palette),
                 Some(refusal) => banner_fact("lock", refusal.label.to_owned(), brand),
             }

@@ -144,6 +144,21 @@ impl<'a> RepositoryAnswer<'a> {
     pub(crate) fn authorization(self, origin: &str) -> Authorization {
         install_authorization(origin, self.load, self.remotes)
     }
+
+    pub(crate) fn can_prepare(self, origin: &str) -> bool {
+        origin == ENZIMOS_REPOSITORY.origin
+            && self.authorization(origin).refusal() == Some(SYSTEM_REMOTE_ONLY)
+            && !self.remotes.iter().any(|remote| {
+                remote.name == origin
+                    && InstallScope::from_remote_options(&remote.options) == InstallScope::User
+            })
+    }
+
+    pub(crate) fn install_refusal(self, origin: &str) -> Option<Refusal> {
+        self.authorization(origin)
+            .refusal()
+            .filter(|_| !self.can_prepare(origin))
+    }
 }
 
 /// A catalogue source, matched by URL whatever the local remote is named.

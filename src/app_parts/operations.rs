@@ -272,6 +272,9 @@ impl Store {
         if let Err(error) = flatpak_args::validate_app_id(&app_id) {
             return self.refuse_operation(&app_id, &name, kind, error);
         }
+        if kind == OpKind::Install && self.is_installed(&app_id) {
+            return Task::none();
+        }
         let scope = match self.action_authorization(&app_id, kind) {
             services::Authorization::Allowed(scope) => scope,
             services::Authorization::Refused(refusal) => {

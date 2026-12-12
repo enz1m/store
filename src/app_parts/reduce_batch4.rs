@@ -15,6 +15,7 @@ impl Store {
         if !self.owned_read_is_current(&intent) {
             return self.pump_deferred_owned_read();
         }
+        self.pending_catalog_install = None;
         self.remotes_load =
             services::RemoteLoad::Failed(read_terminal_text("Repository read", terminal));
         let permission_read = self.resume_detail_permission_read();
@@ -103,6 +104,18 @@ impl Store {
     }
 
     pub(crate) fn batch4_install_requested(&mut self, id: String, name: String) -> Task<Message> {
+        if self.can_prepare_enzimos_install(&id) {
+            if self.catalog_remote_adding.is_some() {
+                return Task::none();
+            }
+            self.pending_catalog_install = Some(crate::app_state::PendingCatalogInstall {
+                route: self.route,
+                generation: self.detail_generation,
+                id,
+                name,
+            });
+            return self.batch5_add_catalog_remote(services::ENZIMOS_REPOSITORY.origin.into());
+        }
         self.start_operation(id, name, OpKind::Install)
     }
 

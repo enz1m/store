@@ -191,6 +191,7 @@ impl Store {
             support_revision: 0,
             support_settled: false,
             catalog_remote_adding: None,
+            pending_catalog_install: None,
             catalog_remote_error: None,
             remotes_read_request: 0,
             remotes_load: default_remotes_load(),

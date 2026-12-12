@@ -2,6 +2,13 @@
 
 use super::*;
 
+pub(crate) struct PendingCatalogInstall {
+    pub(crate) route: Route,
+    pub(crate) generation: u64,
+    pub(crate) id: String,
+    pub(crate) name: String,
+}
+
 pub(crate) struct Store {
     /// Framework-owned launch forwarding and activation.
     pub(crate) instance: enzui_widgets::single_instance::SingleInstance,
@@ -105,6 +112,7 @@ pub(crate) struct Store {
     pub(crate) catalog_remote_adding: Option<String>,
     /// Why the last attempt to add a catalogue repository failed.
     pub(crate) catalog_remote_error: Option<String>,
+    pub(crate) pending_catalog_install: Option<PendingCatalogInstall>,
     pub(crate) remotes_read_request: u64,
     /// Repository read state; installing requires a positively known, usable repository.
     pub remotes_load: services::RemoteLoad,

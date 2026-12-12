@@ -631,13 +631,25 @@ fn header_actions<'a>(
             super::super::chrome::ChipTone::Success,
         ));
     } else {
-        match install_authorization.refusal() {
+        let prepare = store.can_prepare_enzimos_install(app_id);
+        if install_authorization.refusal() == Some(crate::services::SYSTEM_REMOTE_ONLY)
+            && let Some(error) = store.catalog_remote_error.as_deref()
+        {
+            notes.push(
+                enz_text(error.to_owned())
+                    .size(TextSize::Caption)
+                    .tone(TextTone::Danger)
+                    .into(),
+            );
+        }
+        match install_authorization.refusal().filter(|_| !prepare) {
             None => buttons.push(
                 enz_button(
                     crate::i18n::label("Install"),
                     Message::InstallRequested(app_id.to_owned(), name.to_owned()),
                 )
                 .kind(ButtonKind::Accent)
+                .enabled(!prepare || store.catalog_remote_adding.is_none())
                 .size(ButtonSize::Md)
                 .min_width(PRIMARY_ACTION_MIN_WIDTH)
                 .id(iced::advanced::widget::Id::from(format!(
@@ -675,14 +687,6 @@ fn header_actions<'a>(
                         )))
                         .into_element(),
                     );
-                    if let Some(error) = store.catalog_remote_error.as_deref() {
-                        notes.push(
-                            enz_text(error.to_owned())
-                                .size(TextSize::Caption)
-                                .tone(TextTone::Danger)
-                                .into(),
-                        );
-                    }
                 }
                 notes.push(super::super::library::refusal_chip(refusal));
             }
