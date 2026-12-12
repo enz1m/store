@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.24 — 2026-12-12
+
+- Installing an enzimOS app sets up the app repository for your account when the system has only its own copy, and downloads, updates and permission reviews follow the desktop proxy settings. Library shows that updates are still being checked instead of listing apps as up to date.
+
 ## 0.1.23 — 2026-12-12
 
 - Home and search load faster with fewer repeated requests, interrupted downloads resume, and retrying an install asks for approval again. Scrolling long lists reuses the rows already on screen, software rendering skips hidden work, and keyboard focus stays visible on selected rows and highlighted cards.
