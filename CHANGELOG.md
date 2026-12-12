@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.22 — 2026-12-12
+
+- Opens faster and uses less memory.
+
 ## 0.1.21 — 2026-12-11
 
 - An app's support state comes from its repository: Supported, End of life (with a link to the app that replaces it, when named), or Unknown. Hide EOL hides only apps their repository marks as end of life. When Flathub or enzimOS Apps is set up only system-wide, as for a newly added account, the app page offers Add repository, which sets it up for your account so apps can be installed.
