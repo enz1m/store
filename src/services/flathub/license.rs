@@ -540,13 +540,6 @@ pub(crate) fn format_age_rating(rating: &std::collections::HashMap<String, Strin
 mod license_tests {
     use super::{LicenseKind, classify_license};
 
-    #[track_caller]
-    fn assert_kind(kind: LicenseKind, expressions: &[&str]) {
-        for expression in expressions {
-            assert_eq!(classify_license(expression), kind, "{expression}");
-        }
-    }
-
     // An independent set of valid, quirky and malformed expressions. A
     // malformed operand beside a free `OR` alternative must not pass.
     const INDEPENDENT_CASES: &[(LicenseKind, &str)] = &[
@@ -631,6 +624,13 @@ mod license_tests {
         (LicenseKind::Foss, "MIT OR ((((((((((((((((Apache-2.0))))))))))))))))"),
         (LicenseKind::Proprietary, "MIT OR (((((((((((((((((Apache-2.0)))))))))))))))))"),
     ];
+
+    #[test]
+    fn independent_expressions_classify_as_expected() {
+        for (kind, expression) in INDEPENDENT_CASES {
+            assert_eq!(classify_license(expression), *kind, "{expression:?}");
+        }
+    }
 
     #[test]
     fn grouping_deeper_than_the_nesting_limit_is_refused() {

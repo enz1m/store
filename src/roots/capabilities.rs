@@ -351,7 +351,7 @@ impl CacheCapability {
 
 #[cfg(test)]
 mod automatic_updates_tests {
-    use super::{DataCapability, os_release_id};
+    use super::os_release_id;
 
     #[test]
     fn os_release_id_reads_quoted_and_plain_values() {

@@ -367,39 +367,6 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<DecodedAsset, ImageRefusal> {
     decode_kind(bytes, DecodeKind::Raster, &|| false)
 }
 
-#[cfg(test)]
-fn commit_bytes(dest: &Path, bytes: &[u8]) -> Result<(), ImageRefusal> {
-    if let Some(parent) = dest.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| ImageRefusal::Transport(e.to_string()))?;
-    }
-    let mut tmp = dest.as_os_str().to_owned();
-    tmp.push(".part");
-    let tmp = std::path::PathBuf::from(tmp);
-    std::fs::write(&tmp, bytes).map_err(|e| ImageRefusal::Transport(e.to_string()))?;
-    if let Err(error) = std::fs::rename(&tmp, dest) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(ImageRefusal::Transport(error.to_string()));
-    }
-    Ok(())
-}
-
-#[cfg(test)]
-fn commit_raster_bytes_with(
-    bytes: &[u8],
-    dest: &Path,
-    decode: fn(&[u8]) -> Result<DecodedAsset, ImageRefusal>,
-) -> Result<RemoteImage, ImageRefusal> {
-    let asset = decode(bytes)?;
-    let image = RemoteImage::from_decoded(asset);
-    commit_bytes(dest, bytes)?;
-    Ok(image)
-}
-
-#[cfg(test)]
-fn commit_raster_bytes(bytes: &[u8], dest: &Path) -> Result<RemoteImage, ImageRefusal> {
-    commit_raster_bytes_with(bytes, dest, decode)
-}
-
 // Publication is a `renameat` beneath the held descriptor, so a pathname
 // substitution of the cache directory cannot redirect it; a generation
 // cancelled during or after decode publishes nothing.
@@ -476,27 +443,6 @@ pub(crate) fn load_cached(path: &Path) -> Result<RemoteImage, ImageRefusal> {
     let file = std::fs::File::open(path).map_err(|e| ImageRefusal::Transport(e.to_string()))?;
     let bytes = read_capped(file, MAX_DOWNLOAD_BYTES)?;
     decode(&bytes).map(RemoteImage::from_decoded)
-}
-
-// Completion-ordering seam: consume a capped body, require successful
-// transport completion, then decode and commit. No destination or `.part`
-// artifact exists while bytes are arriving or while completion is pending. It
-// isolates the ordering guarantee for tests; the shipping cold route caps and
-// completes inside the shared policy-safe transport before this decode/commit
-// step runs.
-#[cfg(test)]
-pub(crate) fn commit_transport(
-    reader: impl Read,
-    completion: impl FnOnce() -> Result<(), ImageRefusal>,
-    dest: &Path,
-) -> Result<RemoteImage, ImageRefusal> {
-    let bytes = read_capped(reader, MAX_DOWNLOAD_BYTES);
-    // Completion is observed even after an over-cap/read refusal, so a truncated
-    // or failed transfer never publishes a cache file.
-    let completed = completion();
-    let bytes = bytes?;
-    completed?;
-    commit_raster_bytes(&bytes, dest)
 }
 
 // The URL/address policy for a remote image fetch: HTTPS only, globally

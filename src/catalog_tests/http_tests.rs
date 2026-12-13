@@ -9,8 +9,6 @@ use super::*;
 
 use crate::catalog::HttpCatalogSource;
 
-use crate::services::{HttpFetchError, NETWORK_SUMMARY};
-
 pub(super) const HTTP_SUCCESS_APP_NAME: &str = "HTTP Seam Success";
 
 fn valid_http_collection() -> String {
@@ -107,23 +105,6 @@ pub(super) fn discover_after_load(load: CatalogLoad) -> Store {
     store.route = Route::Discover;
     let _ = store.update(Message::CatalogLoaded(Box::new(load)));
     store
-}
-
-pub(super) fn assert_only_success_surface(store: &Store, context: &str) {
-    assert!(
-        render_finds(store, HTTP_SUCCESS_APP_NAME),
-        "{context}: producer success must render its app"
-    );
-    assert!(!render_finds(
-        store,
-        crate::ui::discover::catalog_error_title()
-    ));
-    assert!(!render_finds(
-        store,
-        crate::ui::discover::stale_banner_title()
-    ));
-    assert!(!render_finds(store, "No apps available yet."));
-    assert!(!render_finds(store, "Loading Flathub catalog\u{2026}"));
 }
 
 // ---------------------------------------------------------------------------

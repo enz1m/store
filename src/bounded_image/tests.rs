@@ -8,7 +8,6 @@
 //! everything cannot pass.
 
 use super::*;
-use std::io::Cursor;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 // A syntactically real PNG carrying only IHDR/IDAT/IEND, so the decoder reads

@@ -52,7 +52,6 @@ fn hostile_parse_over_warm_cache_uses_one_stale_surface_via_reducer() {
 #[derive(Clone, Copy)]
 enum Summary {
     Good,
-    Down,
     // Seven bytes short, with an index naming the shortened file's digest.
     Truncated,
 }
@@ -74,12 +73,6 @@ fn payload_source_with(hits: &'static str, total: u32, summary: Summary) -> Http
     .with_repo_transport(move |url| {
         let index = url.ends_with("/summary.idx");
         Ok(match summary {
-            Summary::Down => {
-                return Err(crate::services::HttpFetchError::Transport {
-                    code: "dns",
-                    backend_code: None,
-                });
-            }
             Summary::Good if index => {
                 include_bytes!("../../tests/fixtures/repo-summary/summary.idx").to_vec()
             }

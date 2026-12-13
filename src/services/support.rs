@@ -303,14 +303,6 @@ mod tests {
         )
     }
 
-    fn catalogue(id: &str) -> AppEntry {
-        AppEntry {
-            id: id.to_owned(),
-            origin: FLATHUB_REPOSITORY.origin.to_owned(),
-            ..Default::default()
-        }
-    }
-
     fn installed(id: &str, origin: &str, scope: InstallScope) -> AppEntry {
         AppEntry {
             id: id.to_owned(),

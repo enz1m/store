@@ -37,25 +37,6 @@ pub(crate) fn render_finds(store: &Store, needle: &str) -> bool {
     .is_ok()
 }
 
-// The top of the first text or accessible label equal to `needle`, ignoring
-// the isolation marks formatted labels carry.
-fn y_of(store: &Store, needle: &'static str) -> Option<f32> {
-    use iced_test::selector::Candidate;
-    let mut ui = iced_test::Simulator::new(store.view());
-    ui.find(move |candidate: Candidate<'_>| match candidate {
-        Candidate::Text {
-            content, bounds, ..
-        } if content == needle => Some(bounds.y),
-        Candidate::Custom { state, bounds, .. } => state
-            .downcast_ref::<enzui_core::collect::SemanticsNode>()
-            .and_then(|node| node.semantics.label.clone())
-            .filter(|label| label.replace(['\u{2068}', '\u{2069}'], "") == needle)
-            .map(|_| bounds.y),
-        _ => None,
-    })
-    .ok()
-}
-
 #[test]
 fn boot_reuses_a_fresh_catalogue_but_rechecks_expired_and_future_stamps() {
     let cache =

@@ -30,7 +30,7 @@ pub(crate) use relevance::{SearchText, format_installs};
 pub(crate) use remotes::{AddRemoteForm, RemoteConflict, is_valid_remote_url, validate_remote};
 #[cfg(test)]
 pub(crate) use search::search_rows;
-#[cfg(any(test, feature = "center"))]
+#[cfg(feature = "center")]
 pub(crate) use search::search_rows_from;
 pub(crate) use search::{
     SearchFilters, category_previews, category_rows_from, foss_filter_aria_label,

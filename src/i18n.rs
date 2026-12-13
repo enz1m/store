@@ -593,11 +593,6 @@ pub(crate) fn count(key: &str, count: usize) -> String {
 }
 
 #[cfg(test)]
-pub(crate) fn test_localizer(locale: &str) -> Localizer {
-    Localizer::new(catalog(), vec![locale.parse().expect("bundled locale")], Locale::default())
-}
-
-#[cfg(test)]
 pub(crate) fn test_display_text(text: &str) -> String {
     text.chars()
         .filter(|c| !matches!(c, '\u{2068}' | '\u{2069}'))
