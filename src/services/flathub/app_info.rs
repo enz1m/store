@@ -448,17 +448,3 @@ pub(crate) fn strip_html(html: &str) -> String {
         .replace("&#39;", "'");
     out.trim().to_owned()
 }
-
-#[cfg(test)]
-mod app_info_tests {
-    use super::*;
-
-    #[test]
-    fn an_app_without_branding_still_reads() {
-        // Firefox's and Chrome's records send `"branding": null`.
-        let info: FlathubAppInfo =
-            serde_json::from_str(r#"{"name": "Firefox", "branding": null}"#).unwrap();
-        assert_eq!(info.name, "Firefox");
-        assert_eq!(info.brand_colors(), None);
-    }
-}

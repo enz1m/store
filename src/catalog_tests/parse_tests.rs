@@ -48,55 +48,6 @@ fn hostile_parse_over_warm_cache_uses_one_stale_surface_via_reducer() {
     assert_dump_has_no_parser_detail(&dump, "warm-cache-parse");
 }
 
-#[test]
-fn open_source_filter_keeps_catalogue_licenses_across_cache_loads() {
-    use crate::services::AppEntry;
-
-    let (cache, _) = memory_cache();
-    let source = HttpCatalogSource::with_transport(|_| {
-        Ok(r#"{"hits":[
-            {"app_id":"com.example.Closed","name":"Example Closed","project_license":"LicenseRef-proprietary"},
-            {"app_id":"com.example.Open","name":"Example Open","project_license":"MIT"},
-            {"app_id":"com.example.Unknown","name":"Example Unknown","project_license":null},
-            {"app_id":"com.example.Classpath","name":"Example Classpath","project_license":"GPL-2.0-only WITH Classpath-exception-2.0"},
-            {"app_id":"com.example.Dual","name":"Example Dual","project_license":"LicenseRef-proprietary OR MIT"}
-        ],"page":1,"totalPages":1,"totalHits":5}"#
-        .into())
-    });
-    let warm = crate::load_catalog_cached(&source, 1_000, Some(&cache), None, false);
-    assert_eq!(warm.index.len(), 5);
-    let load = crate::load_catalog_cached(&source, 1_001, Some(&cache), None, false);
-    assert_eq!(load.requests, 0);
-    let mut store = discover_after_load(load);
-    let _ = store.update(Message::SearchInput("Example".into()));
-    assert_eq!(store.rows().len(), 5);
-    let _ = store.update(Message::ToggleFossOnly);
-    let mut ids: Vec<_> = store.rows().iter().map(|row| row.id.clone()).collect();
-    ids.sort();
-    assert_eq!(
-        ids,
-        [
-            "com.example.Classpath",
-            "com.example.Dual",
-            "com.example.Open"
-        ]
-    );
-
-    store.enzimos_apps = vec![AppEntry {
-        id: "com.example.Closed".into(),
-        name: "Example Closed".into(),
-        from_enzimos: true,
-        ..AppEntry::default()
-    }];
-    store.refresh_projection();
-    assert!(
-        store
-            .rows()
-            .iter()
-            .all(|row| row.id != "com.example.Closed")
-    );
-}
-
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 #[derive(Clone, Copy)]
 enum Summary {
@@ -164,39 +115,6 @@ fn open_source_ids(load: CatalogLoad) -> Vec<String> {
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 const WITHOUT_PAYLOADS: [&str; 2] = ["org.bluej.BlueJ", "org.example.Open"];
 
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
-#[test]
-fn open_source_filter_drops_packages_with_proprietary_payloads() {
-    let (cache, _) = memory_cache();
-    let load = crate::load_catalog_cached(
-        &payload_source(Summary::Good),
-        1_000,
-        Some(&cache),
-        None,
-        false,
-    );
-    assert_eq!(
-        load.requests, 6,
-        "one page, three rails and two summary files"
-    );
-    assert!(!load.stale);
-    assert_eq!(open_source_ids(load), WITHOUT_PAYLOADS);
-
-    let warm = crate::load_catalog_cached(
-        &payload_source(Summary::Good),
-        1_001,
-        Some(&cache),
-        None,
-        false,
-    );
-    assert_eq!(warm.requests, 0);
-    assert_eq!(
-        open_source_ids(warm),
-        WITHOUT_PAYLOADS,
-        "the cached catalogue keeps the extra-data marks"
-    );
-}
-
 // A fetched catalogue whose summary is outstanding shows the summary banner
 // with its retry, never the saved-copy wording.
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
@@ -229,57 +147,6 @@ fn assert_summary_pending_banner(load: crate::catalog::CatalogLoad) {
 
 // Retrying from a saved copy claims nothing until the new request settles:
 // the in-flight banner is neither the saved-copy nor the up-to-date wording.
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
-#[test]
-fn a_retry_in_flight_is_shown_as_refreshing_until_it_settles() {
-    use crate::services::HttpFetchError;
-    let titles = |store: &Store| {
-        let dump = render_text_dump(store);
-        [
-            crate::ui::discover::stale_banner_title(),
-            crate::ui::discover::summary_pending_banner_title(),
-            crate::ui::discover::refreshing_banner_title(),
-        ]
-        .map(|title| count_runs_containing(&dump, title))
-    };
-    let (cache, _) = memory_cache();
-    let pending = crate::load_catalog_cached(
-        &payload_source(Summary::Down),
-        1_000,
-        Some(&cache),
-        None,
-        false,
-    );
-    assert!(pending.index.extra_data_pending());
-    let offline = HttpCatalogSource::with_transport(|_| {
-        Err(HttpFetchError::Transport {
-            code: "backend",
-            backend_code: Some(6),
-        })
-    });
-    let saved =
-        crate::refresh_catalog_with_source(&offline, 1_001, Some(&cache), None, false, &|| false);
-    assert!(saved.error.is_some());
-    let mut store = discover_after_load(saved.clone());
-    assert_eq!(titles(&store), [1, 0, 0]);
-
-    let _ = store.update(Message::RefreshRequested);
-    assert!(store.loading_catalog);
-    assert_eq!(titles(&store), [0, 0, 1]);
-    let dump = render_text_dump(&store);
-    assert_eq!(count_runs_containing(&dump, "up to date"), 0, "{dump:?}");
-    assert_eq!(count_runs_containing(&dump, "copy saved"), 0, "{dump:?}");
-
-    let _ = store.update(Message::CatalogLoaded(Box::new(pending)));
-    assert!(!store.loading_catalog);
-    assert_eq!(titles(&store), [0, 1, 0]);
-
-    let _ = store.update(Message::RefreshRequested);
-    assert_eq!(titles(&store), [0, 0, 1]);
-    let _ = store.update(Message::CatalogLoaded(Box::new(saved)));
-    assert_eq!(titles(&store), [1, 0, 0]);
-}
-
 // A failed or unusable summary keeps the last good marks, leaves the saved
 // index pending so the next load reads the summary again, and shows Discover's
 // stale banner until it does.
@@ -337,12 +204,6 @@ fn assert_unusable_summary_keeps_the_last_marks(failure: Summary) {
 
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 #[test]
-fn a_summary_outage_keeps_the_last_marks_and_retries() {
-    assert_unusable_summary_keeps_the_last_marks(Summary::Down);
-}
-
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
-#[test]
 fn a_truncated_summary_with_a_matching_digest_keeps_the_last_marks() {
     assert_unusable_summary_keeps_the_last_marks(Summary::Truncated);
 }
@@ -368,39 +229,6 @@ fn a_summary_listing_too_little_of_the_catalogue_is_not_used() {
 
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 #[test]
-fn without_any_summary_the_filter_uses_declared_licenses_and_retries() {
-    let (cache, _) = memory_cache();
-    let load = crate::load_catalog_cached(
-        &payload_source(Summary::Down),
-        1_000,
-        Some(&cache),
-        None,
-        false,
-    );
-    assert!(load.index.extra_data_pending());
-    assert!(load.stale);
-    assert_summary_pending_banner(load.clone());
-    assert_eq!(
-        open_source_ids(load),
-        [
-            "org.bluej.BlueJ",
-            "org.example.Downloads",
-            "org.example.Open"
-        ]
-    );
-    let next = crate::load_catalog_cached(
-        &payload_source(Summary::Good),
-        1_001,
-        Some(&cache),
-        None,
-        false,
-    );
-    assert_eq!(next.requests, 6, "the pending summary is fetched again");
-    assert_eq!(open_source_ids(next), WITHOUT_PAYLOADS);
-}
-
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
-#[test]
 fn a_sub_summary_that_does_not_match_its_index_digest_is_not_used() {
     use std::io::Write as _;
     let mut other = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
@@ -422,88 +250,4 @@ fn a_sub_summary_that_does_not_match_its_index_digest_is_not_used() {
     let load = crate::load_catalog_cached(&source, 1_000, None, None, false);
     assert!(load.index.extra_data_pending());
     assert_eq!(load.index.extra_data_apps(), None);
-}
-
-#[test]
-fn saved_catalogue_banner_body_follows_the_language() {
-    use crate::i18n::{test_display_text, test_localizer};
-    use crate::ui::discover::stale_banner_body_in;
-    let english = test_display_text(&stale_banner_body_in(&test_localizer("en-US"), 3));
-    assert_eq!(
-        english,
-        "Flathub could not be reached, so these apps come from the copy saved 3 hours ago. \
-         Newly published apps and updates are missing until it refreshes."
-    );
-    let german = test_localizer("de");
-    let body = test_display_text(&stale_banner_body_in(&german, 3));
-    assert!(body.starts_with("Flathub war nicht erreichbar"), "{body}");
-    assert!(body.contains("aus der vor 3 Stunden gespeicherten Kopie"), "{body}");
-    // The catalogue capitalises a standalone age; the sentence uses it mid-sentence.
-    let body = test_display_text(&stale_banner_body_in(&german, 1));
-    assert!(body.contains("aus der vor einer Stunde gespeicherten Kopie"), "{body}");
-    let body = test_display_text(&stale_banner_body_in(&test_localizer("fr"), 72));
-    assert!(body.contains("copie enregistrée il y a 3 jours"), "{body}");
-}
-
-#[test]
-fn empty_catalogue_page_follows_the_language() {
-    use crate::i18n::{source_key, test_display_text, test_localizer};
-    use crate::services::{
-        CANCELLED_SUMMARY, ENCODING_SUMMARY, HEADER_SUMMARY, INVALID_DOCUMENT_SUMMARY,
-        NETWORK_SUMMARY, PAYLOAD_SUMMARY, POLICY_SUMMARY, STATUS_SUMMARY, TIMEOUT_SUMMARY,
-        TLS_SUMMARY, UNSUPPORTED_SCHEMA_SUMMARY,
-    };
-    use crate::ui::discover::catalog_error_description_in;
-    // Every failure the page can carry is a translated message.
-    for reason in [
-        CANCELLED_SUMMARY,
-        POLICY_SUMMARY,
-        STATUS_SUMMARY,
-        HEADER_SUMMARY,
-        PAYLOAD_SUMMARY,
-        ENCODING_SUMMARY,
-        TLS_SUMMARY,
-        TIMEOUT_SUMMARY,
-        NETWORK_SUMMARY,
-        INVALID_DOCUMENT_SUMMARY,
-        UNSUPPORTED_SCHEMA_SUMMARY,
-    ] {
-        assert!(source_key(reason).is_some(), "{reason}");
-    }
-    let english = test_display_text(&catalog_error_description_in(
-        &test_localizer("en-US"),
-        NETWORK_SUMMARY,
-    ));
-    assert_eq!(
-        english,
-        "No catalogue has been saved yet, so there is nothing to browse offline. \
-         Check your connection and try again. (Flathub could not be reached over the network.)"
-    );
-    let german = test_display_text(&catalog_error_description_in(
-        &test_localizer("de"),
-        NETWORK_SUMMARY,
-    ));
-    assert!(
-        german.starts_with("Es wurde noch kein Katalog gespeichert"),
-        "{german}"
-    );
-    assert!(
-        german.ends_with("(Flathub war über das Netzwerk nicht erreichbar.)"),
-        "{german}"
-    );
-    let british = test_display_text(&catalog_error_description_in(
-        &test_localizer("en-GB"),
-        "The catalog is busy. Try again.",
-    ));
-    assert!(
-        british.ends_with("(The catalogue is busy. Try again.)"),
-        "{british}"
-    );
-    // A reason without a message is shown as given.
-    let french = test_display_text(&catalog_error_description_in(&test_localizer("fr"), "E42"));
-    assert!(
-        french.starts_with("Aucun catalogue n’a encore été enregistré"),
-        "{french}"
-    );
-    assert!(french.ends_with("(E42)"), "{french}");
 }

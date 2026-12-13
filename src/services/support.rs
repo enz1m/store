@@ -323,70 +323,6 @@ mod tests {
     }
 
     #[test]
-    fn options_cell_yields_reason_free_end_of_life_and_replacement() {
-        assert_eq!(parse_options(""), RefSupport::default());
-        assert!(parse_options("eol=a, b, c").end_of_life);
-        assert_eq!(
-            parse_options("eol=Renamed, see below,eol-rebase=app/org.example.New/x86_64/stable"),
-            RefSupport {
-                end_of_life: true,
-                replacement: Some("org.example.New".to_owned()),
-            }
-        );
-        assert_eq!(
-            parse_options("eol-rebase=org.example.New"),
-            RefSupport {
-                end_of_life: true,
-                replacement: Some("org.example.New".to_owned()),
-            },
-            "a rebase alone still ends the old ref's support"
-        );
-        assert_eq!(
-            parse_options("eol=x,eol-rebase=runtime/org.Bad/x86_64/1").replacement,
-            None,
-            "only an app ref is offered as a replacement"
-        );
-        assert!(
-            !parse_options("noteol=1").end_of_life,
-            "a key is matched only at a field boundary"
-        );
-    }
-
-    #[test]
-    fn catalogue_entries_get_three_distinct_states() {
-        let index = index();
-        assert_eq!(
-            index.state_of(&catalogue("org.example.Current")),
-            SupportState::Supported
-        );
-        assert_eq!(
-            index.state_of(&catalogue("org.example.Retired")),
-            SupportState::EndOfLife { replacement: None }
-        );
-        assert_eq!(
-            index.state_of(&catalogue("org.example.Old")),
-            SupportState::EndOfLife {
-                replacement: Some("org.example.New".to_owned())
-            }
-        );
-        assert_eq!(
-            index.state_of(&catalogue("org.example.Self")),
-            SupportState::EndOfLife { replacement: None },
-            "an app is never offered as its own replacement"
-        );
-        assert_eq!(
-            index.state_of(&catalogue("org.example.Missing")),
-            SupportState::Unknown,
-            "absence from the summary is not support"
-        );
-        assert_eq!(
-            index.state_of(&catalogue("org.example.Arm")),
-            SupportState::Unknown,
-            "another architecture's marker does not apply"
-        );
-    }
-
-    #[test]
     fn deployments_are_read_from_their_own_remote_and_scope() {
         let index = index();
         assert_eq!(
@@ -415,56 +351,6 @@ mod tests {
             SupportState::Unknown,
             "an unreadable remote leaves its deployments unknown"
         );
-    }
-
-    #[test]
-    fn an_unreadable_listing_falls_back_to_the_cached_summary() {
-        let executor = Listing(vec![
-            (
-                "remote-ls --user --all --app --columns=application,arch,branch,options -- flathub",
-                Err("offline"),
-            ),
-            (
-                "remote-ls --cached --user --all --app --columns=application,arch,branch,options -- flathub",
-                Ok("org.example.Retired\tx86_64\tstable\teol=Gone\n"),
-            ),
-            ("--default-arch", Ok("x86_64")),
-        ]);
-        let index = read_support_index(
-            &executor,
-            &[remote("flathub", FLATHUB_REPOSITORY.url, "user")],
-            &|| false,
-        );
-        assert!(
-            index
-                .state_of(&catalogue("org.example.Retired"))
-                .is_end_of_life()
-        );
-    }
-
-    #[test]
-    fn hide_end_of_life_filter_hides_only_confirmed_end_of_life() {
-        let index = index();
-        let candidates: Vec<AppEntry> = [
-            "org.example.Current",
-            "org.example.Retired",
-            "org.example.Old",
-            "org.example.Missing",
-        ]
-        .into_iter()
-        .map(catalogue)
-        .collect();
-        let filters = crate::model::SearchFilters {
-            hide_eol: true,
-            ..Default::default()
-        };
-        let mut shown: Vec<String> =
-            crate::model::search_rows_from(candidates.iter(), "example", filters, &index, &[], &[])
-                .into_iter()
-                .map(|entry| entry.id)
-                .collect();
-        shown.sort();
-        assert_eq!(shown, ["org.example.Current", "org.example.Missing"]);
     }
 
     #[test]

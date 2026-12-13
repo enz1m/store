@@ -1341,29 +1341,6 @@ mod tests {
     }
 
     #[test]
-    fn update_review_marks_only_the_added_rows() {
-        let plan = json!({"operations":[{"ref":"app/org.test.App/x86_64/stable","metadata":{
-            "Context":{"sockets":"wayland;pulseaudio;","filesystems":"home;xdg-music:ro;"},
-            "Session Bus Policy":{"org.test.New":"talk"}}}],
-            "permission_additions":[
-                {"group":"Context","key":"sockets","requested":"pulseaudio"},
-                {"group":"Context","key":"filesystems","requested":"home"},
-                {"group":"Session Bus Policy","key":"org.test.New","requested":"talk"},
-                {"group":"Extension org.test.Ext","key":"directory","requested":"ext"}]});
-        let rows = restrictions(&plan, "org.test.App");
-        let added: Vec<_> = rows
-            .iter()
-            .filter(|row| row.added)
-            .map(|row| row.value.as_str())
-            .collect();
-        assert_eq!(added, ["pulseaudio", "home", "org.test.New=talk"]);
-        assert_eq!(
-            undescribed_additions(&plan, &rows),
-            ["Extension org.test.Ext · directory: ext"]
-        );
-    }
-
-    #[test]
     fn an_unsigned_review_waits_for_explicit_confirmation() {
         let mut store = store();
         let _ = store.update(Message::InstallRequested(

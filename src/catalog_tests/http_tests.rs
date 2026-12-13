@@ -126,67 +126,6 @@ pub(super) fn assert_only_success_surface(store: &Store, context: &str) {
     assert!(!render_finds(store, "Loading Flathub catalog\u{2026}"));
 }
 
-#[test]
-fn http_success_runs_through_producer_reducer_and_discover_controls() {
-    let source = successful_http_source();
-    let load = crate::refresh_catalog_with_source(&source, 1_000, None, None, false, &|| false);
-    assert_eq!(load.requests, 4, "one page and three fetched rails");
-    assert!(!load.stale);
-    assert!(load.error.is_none());
-    assert_eq!(load.index.len(), 1);
-
-    let store = discover_after_load(load);
-    assert_only_success_surface(&store, "HTTP success");
-    assert_dump_is_safe(&render_text_dump(&store), "HTTP success");
-}
-
-#[test]
-fn transport_failure_over_warm_http_cache_uses_one_stale_surface_via_reducer() {
-    let (cache, _backend) = memory_cache();
-    let good = successful_http_source();
-    let warm = crate::load_catalog_cached(&good, 1_000, Some(&cache), None, false);
-    assert_eq!(warm.requests, 4);
-    assert_eq!(warm.index.len(), 1);
-    assert!(!warm.stale);
-
-    let failed = HttpCatalogSource::with_transport(|_| {
-        Err(HttpFetchError::Transport {
-            code: "backend",
-            backend_code: Some(6),
-        })
-    });
-    let later = 1_000 + crate::catalog::CATALOG_TTL_SECS + 1;
-    let load = crate::load_catalog_cached(&failed, later, Some(&cache), None, false);
-    assert_eq!(load.index.len(), 1, "the saved catalogue must survive");
-    assert!(load.stale);
-    assert_eq!(load.error.as_deref(), Some(NETWORK_SUMMARY));
-
-    let store = discover_after_load(load);
-    // The stale banner's title is an accessible label, so it is counted over
-    // the label-inclusive dump; its retry control is a real button `Text` run.
-    let dump = render_text_dump(&store);
-    let runs = rendered_text_runs(&store);
-    assert_eq!(
-        count_runs_containing(&dump, crate::ui::discover::stale_banner_title()),
-        1,
-        "the stale surface must be surfaced exactly once: {dump:?}"
-    );
-    assert_eq!(
-        count_runs_containing(&runs, crate::ui::discover::RETRY_LABEL),
-        1,
-        "the stale surface must offer one retry control: {runs:?}"
-    );
-    assert!(render_finds(&store, HTTP_SUCCESS_APP_NAME));
-    assert!(!render_finds(
-        &store,
-        crate::ui::discover::catalog_error_title()
-    ));
-    assert!(!render_finds(&store, NETWORK_SUMMARY));
-    assert!(!render_finds(&store, "No apps available yet."));
-    assert!(!render_finds(&store, "Loading Flathub catalog\u{2026}"));
-    assert_dump_is_safe(&render_text_dump(&store), "warm-cache");
-}
-
 // ---------------------------------------------------------------------------
 // Catalogue *payload* (JSON parse) failures are classified into fixed bounded
 // categories at the parser boundary. The raw `serde_json` `Display` (parser

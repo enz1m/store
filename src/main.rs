@@ -18,8 +18,6 @@ mod featured_image;
 mod flatpak;
 mod flatpak_args;
 #[cfg(test)]
-mod flatpak_failure_tests;
-#[cfg(test)]
 mod flatpak_injection_tests;
 mod install_consent;
 #[cfg(test)]

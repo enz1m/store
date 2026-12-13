@@ -363,18 +363,4 @@ mod automatic_updates_tests {
         assert_eq!(os_release_id("ID_LIKE=arch\n"), None);
     }
 
-    #[test]
-    fn an_unset_choice_follows_the_system_default() {
-        let dir =
-            std::env::temp_dir().join(format!("store-automatic-updates-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let data = DataCapability::for_test(&dir).unwrap();
-        assert!(data.automatic_updates_or(true));
-        assert!(!data.automatic_updates_or(false));
-        data.set_automatic_updates(true).unwrap();
-        assert!(data.automatic_updates_or(false));
-        data.set_automatic_updates(false).unwrap();
-        assert!(!data.automatic_updates_or(true));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
 }

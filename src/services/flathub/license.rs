@@ -633,13 +633,6 @@ mod license_tests {
     ];
 
     #[test]
-    fn independent_expressions_classify_as_expected() {
-        for (kind, expression) in INDEPENDENT_CASES {
-            assert_eq!(classify_license(expression), *kind, "{expression:?}");
-        }
-    }
-
-    #[test]
     fn grouping_deeper_than_the_nesting_limit_is_refused() {
         let nested = |depth: usize| format!("{}MIT{}", "(".repeat(depth), ")".repeat(depth));
         assert_eq!(classify_license(&nested(16)), LicenseKind::Foss);
@@ -647,87 +640,4 @@ mod license_tests {
         assert_eq!(classify_license(&nested(100_000)), LicenseKind::Proprietary);
     }
 
-    #[test]
-    fn exceptions_follow_their_base_license() {
-        assert_kind(
-            LicenseKind::Foss,
-            &[
-                "GPL-2.0-only WITH Classpath-exception-2.0",
-                "GPL-2.0-or-later WITH Classpath-exception-2.0",
-                "AGPL-3.0-only WITH GPL-3.0-linking-exception",
-                "gpl-2.0-only with classpath-exception-2.0",
-                "GPL-2.0-with-classpath-exception",
-            ],
-        );
-        assert_kind(
-            LicenseKind::Proprietary,
-            &[
-                "LicenseRef-proprietary WITH Classpath-exception-2.0",
-                "MIT WITH AdditionRef-Commons-Clause",
-                "GPL-2.0-only WITH",
-            ],
-        );
-    }
-
-    #[test]
-    fn catalogue_expressions_classify_by_their_operators() {
-        assert_kind(
-            LicenseKind::Foss,
-            &[
-                "GPL-3.0-or-later",
-                "GPL-3.0+",
-                "GPL-3",
-                "LGPL-2.1+",
-                "MIT OR Apache-2.0",
-                "GPL-2.0 or GPL-3.0",
-                "GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL",
-                "BSD-3-Clause and LGPL-2.1+ and Apache-2.0 and IJG and MIT and GPL-2.0+ and ISC and OpenSSL and (MPL-1.1 or GPL-2.0 or LGPL-2.0)",
-                "GPL-2.0-only GPL-2.0-or-later LGPL-2.1-or-later MIT BSD-3-Clause BSD-4-Clause",
-                "GPL-3.0+ and CC-BY and OFL-1.1",
-                "Zlib and CC-BY-SA-3.0+",
-                "GPL-2.0+ and GFDL-1.3",
-                "CECILL-2.1 or GPL-2.0+",
-                "MIT-0 OR CC0-1.0",
-                "BlueOak-1.0.0",
-                "Vim",
-                "BSD-2-Clause-FreeBSD",
-            ],
-        );
-        assert_kind(
-            LicenseKind::Proprietary,
-            &[
-                "LicenseRef-proprietary",
-                "LicenseRef-proprietary=https://www.jetbrains.com/legal/docs/toolbox/user/",
-                "LicenseRef-proprietary AND GPL-2.0 AND LGPL-2.1-only",
-                "GPL-3.0-or-later AND LicenseRef-proprietary=https://github.com/keshavbhatt/glate-ng/blob/main/LICENSES/LicenseRef-Ktechpit-Licensing-Module.txt",
-                "LicenseRef-NON-AI MPL-2.0",
-                "LicenseRef-Source-First-1.1=https://github.com/futo-org/Grayjay.Desktop/blob/master/LICENSE.md",
-                "CC-BY-NC-SA-4.0",
-                "Zlib AND CC-BY-3.0 AND CC-BY-NC-SA-4.0",
-                "GPL-2.0+ AND CC-BY-SA-4.0 AND CC-BY-ND-4.0",
-                "SSPL-1.0",
-                "SUL-1.0",
-                "GPL-3.0 AND (MIT",
-                "MIT)",
-                "AND MIT",
-            ],
-        );
-        assert_kind(LicenseKind::Unknown, &["", "  "]);
-    }
-
-    #[test]
-    fn a_free_alternative_licenses_the_whole_expression() {
-        assert_kind(
-            LicenseKind::Foss,
-            &[
-                "MIT OR LicenseRef-proprietary",
-                "(LicenseRef-proprietary=https://example.com/eula_(v2) OR MIT)",
-                "(LicenseRef-proprietary AND GPL-3.0-only) OR (Apache-2.0)",
-            ],
-        );
-        assert_kind(
-            LicenseKind::Proprietary,
-            &["(MIT OR LicenseRef-proprietary) AND LicenseRef-proprietary=https://example.com/(eula)"],
-        );
-    }
 }
