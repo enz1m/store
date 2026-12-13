@@ -21,10 +21,16 @@ Click a screenshot to enlarge. Images use isolated example data and shared enzUI
 
 ## Features
 
-- Featured applications, categories, search and app details from Flathub.
+- Featured applications, categories, search and app details from enzim Apps and Flathub.
 - Install and manage applications from configured Flatpak repositories.
 - User-scoped installs, updates and operation history.
 - Permission review, repository management and cached offline browsing.
+
+## Using Store
+
+Store ships with enzimOS as a native package. To install enzim apps on another
+Linux desktop, [add the Flatpak repository](https://enzim.dev/docs/apps#install-with-flatpak).
+You can install the apps directly with Flatpak.
 
 ## Build and run
 
