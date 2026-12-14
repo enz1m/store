@@ -66,10 +66,14 @@ impl DataCapability {
 #[must_use]
 pub(crate) fn automatic_updates_default() -> bool {
     // Flatpak shows the host's file at /run/host; its own /etc names the runtime.
-    ["/run/host/os-release", "/etc/os-release", "/usr/lib/os-release"]
-        .iter()
-        .find_map(|path| std::fs::read_to_string(path).ok())
-        .is_some_and(|text| os_release_id(&text) == Some("enzimos"))
+    [
+        "/run/host/os-release",
+        "/etc/os-release",
+        "/usr/lib/os-release",
+    ]
+    .iter()
+    .find_map(|path| std::fs::read_to_string(path).ok())
+    .is_some_and(|text| os_release_id(&text) == Some("enzimos"))
 }
 
 fn os_release_id(text: &str) -> Option<&str> {
@@ -362,5 +366,4 @@ mod automatic_updates_tests {
         assert_eq!(os_release_id("ID=\"arch\"\nID_LIKE=x\n"), Some("arch"));
         assert_eq!(os_release_id("ID_LIKE=arch\n"), None);
     }
-
 }

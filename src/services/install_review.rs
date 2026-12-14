@@ -291,7 +291,8 @@ pub(crate) fn install(
         process::FLATPAK_ENV_ALLOWLIST,
     )
     .map_err(|_| "Installation worker could not start")?;
-    let request = process::with_proxy(request).map_err(|_| "Could not resolve the download proxy.")?;
+    let request =
+        process::with_proxy(request).map_err(|_| "Could not resolve the download proxy.")?;
     let mut line = Vec::new();
     let mut oversized = false;
     let output = process::run_owned_streaming(request, cancellation, |chunk| {
