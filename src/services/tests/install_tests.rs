@@ -119,11 +119,11 @@ fn official_catalog_only_installs_from_the_configured_official_url() {
         url: url.into(),
         options: "user".into(),
     };
-    let configured = remote("renamed-enzimos", ENZIMOS_REPOSITORY.url);
-    let same_name = remote("enzimos", "https://example.org/repo/");
+    let configured = remote("renamed-enzimos", ENZIM_REPOSITORY.url);
+    let same_name = remote("enzim", "https://example.org/repo/");
     assert_eq!(
         install_authorization(
-            ENZIMOS_REPOSITORY.origin,
+            ENZIM_REPOSITORY.origin,
             &RemoteLoad::Loaded,
             std::slice::from_ref(&same_name),
         ),
@@ -131,7 +131,7 @@ fn official_catalog_only_installs_from_the_configured_official_url() {
     );
     assert_eq!(
         install_authorization(
-            ENZIMOS_REPOSITORY.origin,
+            ENZIM_REPOSITORY.origin,
             &RemoteLoad::Loaded,
             &[same_name, configured],
         ),

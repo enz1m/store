@@ -6,7 +6,7 @@
 //! end-of-life refs entirely, so their absence would read as "not offered".
 
 use super::{
-    AppEntry, ENZIMOS_REPOSITORY, FLATHUB_REPOSITORY, FlatpakExecutor, InstallScope,
+    AppEntry, ENZIM_REPOSITORY, FLATHUB_REPOSITORY, FlatpakExecutor, InstallScope,
     OperationCancellation, ProcessFlatpakExecutor, RemoteInfo, fixture_enabled,
     matches_catalog_origin, parse_columns, run_flatpak,
 };
@@ -84,7 +84,7 @@ impl SupportIndex {
             entry.branch.as_str()
         };
         let catalogue = if entry.from_enzimos {
-            ENZIMOS_REPOSITORY.origin
+            ENZIM_REPOSITORY.origin
         } else {
             entry.origin.as_str()
         };
@@ -175,7 +175,7 @@ pub(crate) fn read_support_index(
         {
             index.default_arch = arch.trim().to_owned();
         }
-        let catalog_origin = [FLATHUB_REPOSITORY.origin, ENZIMOS_REPOSITORY.origin]
+        let catalog_origin = [FLATHUB_REPOSITORY.origin, ENZIM_REPOSITORY.origin]
             .into_iter()
             .find(|origin| matches_catalog_origin(remote, origin));
         index.remotes.push(RemoteSupport {
@@ -356,12 +356,12 @@ mod tests {
         ]);
         let index = read_support_index(
             &executor,
-            &[remote("enzimos-apps", ENZIMOS_REPOSITORY.url, "system")],
+            &[remote("enzimos-apps", ENZIM_REPOSITORY.url, "system")],
             &|| false,
         );
         let entry = AppEntry {
             id: "dev.enzim.Old".to_owned(),
-            origin: ENZIMOS_REPOSITORY.origin.to_owned(),
+            origin: ENZIM_REPOSITORY.origin.to_owned(),
             from_enzimos: true,
             ..Default::default()
         };

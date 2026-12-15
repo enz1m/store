@@ -17,7 +17,7 @@ impl Store {
         self.fresh_enzimos_app(id)
             && self
                 .repository_answer()
-                .can_prepare(services::ENZIMOS_REPOSITORY.origin)
+                .can_prepare(services::ENZIM_REPOSITORY.origin)
     }
 
     pub(crate) fn resume_catalog_install(&mut self) -> Task<Message> {
@@ -28,7 +28,7 @@ impl Store {
             && self.fresh_enzimos_app(&pending.id)
             && self
                 .install_remote(&pending.id)
-                .is_some_and(|remote| remote.name == services::ENZIMOS_REPOSITORY.origin)
+                .is_some_and(|remote| remote.name == services::ENZIM_REPOSITORY.origin)
         {
             return self.start_operation(pending.id, pending.name, OpKind::Install);
         }

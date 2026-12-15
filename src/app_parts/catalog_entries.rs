@@ -34,7 +34,7 @@ impl Store {
             origin if origin == services::FLATHUB_REPOSITORY.origin => {
                 self.flathub_catalog_entry(app_id)
             }
-            origin if origin == services::ENZIMOS_REPOSITORY.origin => {
+            origin if origin == services::ENZIM_REPOSITORY.origin => {
                 self.enzimos_apps.iter().find(|entry| entry.id == app_id)
             }
             _ => None,

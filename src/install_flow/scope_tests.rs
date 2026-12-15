@@ -263,14 +263,14 @@ fn system_catalogue_detail() -> Store {
     let mut store = browse_store();
     store.installed_known = true;
     store.enzimos_apps = vec![AppEntry {
-        origin: "enzimos".into(),
+        origin: "enzim".into(),
         from_enzimos: true,
         ..app("org.test.Movie", "Movie")
     }];
     store.remotes_load = RemoteLoad::Loaded;
     store.remotes = vec![RemoteInfo {
-        url: crate::services::ENZIMOS_REPOSITORY.url.into(),
-        ..remote("enzimos", "system")
+        url: crate::services::ENZIM_REPOSITORY.url.into(),
+        ..remote("enzim", "system")
     }];
     let _ = store.update(Message::OpenAppDetail("org.test.Movie".into()));
     store
@@ -291,13 +291,13 @@ fn install_prepares_the_user_catalogue_before_review() {
     assert_eq!(role_count(&nodes(&store), Role::Button, "Install Movie"), 1);
     let request = Message::InstallRequested("org.test.Movie".into(), "Movie".into());
     let _ = store.update(request);
-    assert_eq!(store.catalog_remote_adding.as_deref(), Some("enzimos"));
+    assert_eq!(store.catalog_remote_adding.as_deref(), Some("enzim"));
     assert!(store.install_consent.is_none());
-    let _ = store.update(Message::CatalogRemoteAdded("enzimos".into(), Ok(())));
+    let _ = store.update(Message::CatalogRemoteAdded("enzim".into(), Ok(())));
     assert!(store.install_consent.is_none());
     finish_catalogue_read(&mut store);
     let review = store.install_consent.as_ref().unwrap();
-    assert_eq!(review.remote, "enzimos");
+    assert_eq!(review.remote, "enzim");
     assert!(!review.system);
     assert!(store.operation_for("org.test.Movie").is_none());
 }
@@ -306,14 +306,14 @@ fn install_prepares_the_user_catalogue_before_review() {
 fn catalogue_setup_respects_existing_deployments_and_user_choices() {
     let mut store = system_catalogue_detail();
     let id = "org.test.Movie";
-    store.remotes.push(remote("enzimos", "user"));
+    store.remotes.push(remote("enzim", "user"));
     assert!(!store.can_prepare_enzimos_install(id));
     store.remotes.pop();
     let _ = store.update(Message::InstallRequested(id.into(), "Movie".into()));
-    let _ = store.update(Message::CatalogRemoteAdded("enzimos".into(), Ok(())));
+    let _ = store.update(Message::CatalogRemoteAdded("enzim".into(), Ok(())));
     store
         .installed
-        .push(installed_in(id, "Movie", InstallScope::System, "enzimos"));
+        .push(installed_in(id, "Movie", InstallScope::System, "enzim"));
     finish_catalogue_read(&mut store);
     assert!(store.install_consent.is_none());
     assert_eq!(store.installed_scope(id), InstallScope::System);
@@ -326,7 +326,7 @@ fn leaving_the_page_during_setup_does_not_open_a_late_review() {
     let _ = store.update(Message::InstallRequested(id.into(), "Movie".into()));
     let _ = store.update(Message::Navigate(Route::Discover));
     let _ = store.update(Message::OpenAppDetail(id.into()));
-    let _ = store.update(Message::CatalogRemoteAdded("enzimos".into(), Ok(())));
+    let _ = store.update(Message::CatalogRemoteAdded("enzim".into(), Ok(())));
     finish_catalogue_read(&mut store);
     assert!(store.pending_catalog_install.is_none());
     assert!(store.install_consent.is_none());

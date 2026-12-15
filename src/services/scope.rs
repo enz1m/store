@@ -146,7 +146,7 @@ impl<'a> RepositoryAnswer<'a> {
     }
 
     pub(crate) fn can_prepare(self, origin: &str) -> bool {
-        origin == ENZIMOS_REPOSITORY.origin
+        origin == ENZIM_REPOSITORY.origin
             && self.authorization(origin).refusal() == Some(SYSTEM_REMOTE_ONLY)
             && !self.remotes.iter().any(|remote| {
                 remote.name == origin
@@ -179,13 +179,13 @@ pub(crate) const FLATHUB_REPOSITORY: CatalogRepository = CatalogRepository {
     url: "https://dl.flathub.org/repo/",
 };
 
-pub(crate) const ENZIMOS_REPOSITORY: CatalogRepository = CatalogRepository {
-    origin: "enzimos",
+pub(crate) const ENZIM_REPOSITORY: CatalogRepository = CatalogRepository {
+    origin: "enzim",
     url: "https://flatpak.enzim.dev/repo/",
 };
 
 const KNOWN_CATALOG_REPOSITORIES: &[CatalogRepository] =
-    &[FLATHUB_REPOSITORY, ENZIMOS_REPOSITORY];
+    &[FLATHUB_REPOSITORY, ENZIM_REPOSITORY];
 
 pub(crate) fn deployment_matches_catalog(
     remote: &RemoteInfo,
@@ -208,7 +208,7 @@ pub(crate) fn matches_catalog_origin(remote: &RemoteInfo, origin: &str) -> bool 
     };
     let url_matches =
         normalise_repository_url(&remote.url) == normalise_repository_url(repository.url);
-    if origin == ENZIMOS_REPOSITORY.origin {
+    if origin == ENZIM_REPOSITORY.origin {
         url_matches && !remote.options.split(',').any(|flag| {
             matches!(flag.trim(), "disabled" | "noenumerate" | "no-gpg-verify")
         })

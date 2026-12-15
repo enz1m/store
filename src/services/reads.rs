@@ -99,7 +99,7 @@ fn list_enzimos_apps(
     ] {
         if let Some(remote) = remotes.iter().find(|remote| {
             InstallScope::from_remote_options(&remote.options) == scope
-                && matches_catalog_origin(remote, ENZIMOS_REPOSITORY.origin)
+                && matches_catalog_origin(remote, ENZIM_REPOSITORY.origin)
         }) {
             sources.push((remote, flag));
         }
@@ -235,7 +235,7 @@ fn apply_enzimos_listings(entries: &mut [AppEntry], raw: &str) {
                     sizes: vec![FlathubScreenshotSize {
                         src: format!(
                             "{}media/{}/screenshots/{file}",
-                            ENZIMOS_REPOSITORY.url, entry.id
+                            ENZIM_REPOSITORY.url, entry.id
                         ),
                         ..Default::default()
                     }],
@@ -294,7 +294,7 @@ fn hydrate_enzimos_icons(
         if cancelled() {
             break;
         }
-        let url = format!("{}media/{}/icon.png", ENZIMOS_REPOSITORY.url, entry.id);
+        let url = format!("{}media/{}/icon.png", ENZIM_REPOSITORY.url, entry.id);
         entry.icon_image = cached_icon_at(icons, &entry.id, &url, &cancelled)
             .map(crate::bounded_image::RenderImage::Remote);
     }
@@ -362,7 +362,7 @@ fn parse_enzimos_apps(raw: &str) -> Vec<AppEntry> {
                 summary: display(summary),
                 version: display(version),
                 branch: branch.clone(),
-                origin: ENZIMOS_REPOSITORY.origin.into(),
+                origin: ENZIM_REPOSITORY.origin.into(),
                 from_enzimos: true,
                 ..Default::default()
             })

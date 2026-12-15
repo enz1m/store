@@ -4,18 +4,18 @@ use super::*;
 
 #[test]
 fn offline_home_and_detail_use_the_installed_apps_repository() {
-    use crate::services::{AppEntry, ENZIMOS_REPOSITORY, InstallScope, RemoteInfo};
+    use crate::services::{AppEntry, ENZIM_REPOSITORY, InstallScope, RemoteInfo};
 
     let mut store = browse_store();
     store.remotes = vec![
         RemoteInfo {
-            name: "enzimos".into(),
-            url: ENZIMOS_REPOSITORY.url.into(),
+            name: "enzim".into(),
+            url: ENZIM_REPOSITORY.url.into(),
             options: "system".into(),
             ..Default::default()
         },
         RemoteInfo {
-            name: "enzimos".into(),
+            name: "enzim".into(),
             url: "https://example.org/repo/".into(),
             options: "user".into(),
             ..Default::default()
@@ -23,7 +23,7 @@ fn offline_home_and_detail_use_the_installed_apps_repository() {
     ];
     let official = AppEntry {
         id: "org.test.Verified".into(),
-        origin: "enzimos".into(),
+        origin: "enzim".into(),
         installed: true,
         install_scope: InstallScope::System,
         ..Default::default()

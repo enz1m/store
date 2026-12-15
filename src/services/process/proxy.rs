@@ -17,7 +17,7 @@ pub(super) fn automatic() -> Option<(String, String)> {
     .ok()?;
     let mut routes = Vec::new();
     for repo in [
-        super::super::ENZIMOS_REPOSITORY,
+        super::super::ENZIM_REPOSITORY,
         super::super::FLATHUB_REPOSITORY,
     ] {
         let answers: Vec<String> = resolver.call("Lookup", &(repo.url,)).ok()?;

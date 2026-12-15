@@ -114,7 +114,7 @@ impl Store {
                 id,
                 name,
             });
-            return self.batch5_add_catalog_remote(services::ENZIMOS_REPOSITORY.origin.into());
+            return self.batch5_add_catalog_remote(services::ENZIM_REPOSITORY.origin.into());
         }
         self.start_operation(id, name, OpKind::Install)
     }

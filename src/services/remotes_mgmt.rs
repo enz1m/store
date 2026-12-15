@@ -318,10 +318,10 @@ pub(crate) fn catalog_descriptor(
         }
         let text = std::fs::read_to_string(path).ok()?;
         // Automatic setup trusts the complete published definition, including its signing key.
-        if repository == ENZIMOS_REPOSITORY {
+        if repository == ENZIM_REPOSITORY {
             use sha2::{Digest, Sha256};
             if format!("{:x}", Sha256::digest(text.as_bytes()))
-                != "45d6ca0d7eaef454a15d16c3104bac0973b4c4502eed664e4898f965ed488117"
+                != "17540b0694cfb206e6b4858788bdced3fbac5062a335aba9fef6f7e0eee902bd"
             {
                 return None;
             }
@@ -340,7 +340,7 @@ pub(crate) fn known_catalog_repository(origin: &str) -> Option<CatalogRepository
         .find(|repository| repository.origin == origin)
 }
 
-/// Add a known catalogue repository (Flathub, enzimOS Apps) to the user
+/// Add a known catalogue repository (Flathub, enzim Apps) to the user
 /// installation from the system's own definition, as a fresh install does.
 pub(crate) fn add_catalog_remote_for_user(origin: &str) -> Result<(), String> {
     let repository = known_catalog_repository(origin)
@@ -370,7 +370,7 @@ pub(crate) fn add_catalog_remote_with(
     let name = repository.origin;
     let mut args = crate::flatpak_args::FlatpakArgs::new("remote-add");
     args.options([MutationScope::USER.option(), "--if-not-exists", "--from"]);
-    if repository == ENZIMOS_REPOSITORY {
+    if repository == ENZIM_REPOSITORY {
         args.options(["--no-follow_redirect", "--no-authenticator-install"]);
     }
     args.remote(name)

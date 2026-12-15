@@ -29,7 +29,7 @@ impl Store {
 
     pub(crate) fn detail_from_enzimos(&self, app_id: &str) -> bool {
         if self.detail_install_scope == services::InstallScope::Unknown {
-            return self.detail_origin == services::ENZIMOS_REPOSITORY.origin
+            return self.detail_origin == services::ENZIM_REPOSITORY.origin
                 && self.enzimos_apps.iter().any(|entry| entry.id == app_id);
         }
         from_enzimos_remote(
@@ -319,6 +319,6 @@ fn from_enzimos_remote(
     scope: &services::InstallScope,
 ) -> bool {
     remotes.iter().any(|remote| {
-        services::deployment_matches_catalog(remote, name, scope, services::ENZIMOS_REPOSITORY)
+        services::deployment_matches_catalog(remote, name, scope, services::ENZIM_REPOSITORY)
     })
 }
