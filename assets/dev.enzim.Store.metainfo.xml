@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.enzui.Store</id>
+  <id>dev.enzim.Store</id>
   <name>Store</name>
   <summary>Browse and install Flatpak applications</summary>
   <metadata_license>CC0-1.0</metadata_license>
@@ -20,7 +20,7 @@
        Catalog metadata and artwork need network access; previously cached
        information remains available offline.</p>
   </description>
-  <launchable type="desktop-id">io.github.enzui.Store.desktop</launchable>
+  <launchable type="desktop-id">dev.enzim.Store.desktop</launchable>
   <provides>
     <binary>store-app</binary>
   </provides>
@@ -28,9 +28,10 @@
     <category>Settings</category>
     <category>PackageManager</category>
   </categories>
-  <icon type="stock">io.github.enzui.Store</icon>
+  <icon type="stock">dev.enzim.Store</icon>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.25" date="2026-12-15"><description><p>The app ID is now dev.enzim.Store.</p></description></release>
     <release version="0.1.24" date="2026-12-12">
       <description><p>Installing an enzimOS app sets up the app repository for your account when the system has only its own copy, and downloads, updates and permission reviews follow the desktop proxy settings. Library shows that updates are still being checked instead of listing apps as up to date.</p></description>
     </release>

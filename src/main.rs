@@ -369,7 +369,7 @@ mod tests;
 const DEFAULT_WINDOW_SIZE: iced::Size = iced::Size::new(904.0, 760.0);
 
 // Match the shipped desktop basename so compositor grouping and application identity agree.
-const DESKTOP_APP_ID: &str = "io.github.enzui.Store";
+const DESKTOP_APP_ID: &str = "dev.enzim.Store";
 
 fn with_desktop_identity(settings: iced::window::Settings) -> iced::window::Settings {
     enzui_widgets::app_shell::DesktopApplicationIdentity::new(DESKTOP_APP_ID)

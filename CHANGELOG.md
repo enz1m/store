@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.25 — 2026-12-15
+
+- The app ID is now dev.enzim.Store.
+
 ## 0.1.24 — 2026-12-12
 
 - Installing an enzimOS app sets up the app repository for your account when the system has only its own copy, and downloads, updates and permission reviews follow the desktop proxy settings. Library shows that updates are still being checked instead of listing apps as up to date.

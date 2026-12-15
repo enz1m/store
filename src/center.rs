@@ -17,7 +17,7 @@ use super::*;
 
 // The app id the center credential is enrolled under.
 #[cfg(not(test))]
-pub(crate) const CENTER_APP_ID: &str = "io.github.enzui.Store";
+pub(crate) const CENTER_APP_ID: &str = "dev.enzim.Store";
 // The most rows one listing returns.
 pub(crate) const LIST_LIMIT_MAX: usize = 50;
 
