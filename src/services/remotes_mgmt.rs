@@ -321,7 +321,7 @@ pub(crate) fn catalog_descriptor(
         if repository == ENZIMOS_REPOSITORY {
             use sha2::{Digest, Sha256};
             if format!("{:x}", Sha256::digest(text.as_bytes()))
-                != "d9628aee0aaca7826c9410719b1d72daefe9d55ffc9a813c831b7ff7979c89ff"
+                != "45d6ca0d7eaef454a15d16c3104bac0973b4c4502eed664e4898f965ed488117"
             {
                 return None;
             }
