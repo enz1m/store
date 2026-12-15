@@ -82,7 +82,7 @@ pub(crate) fn present<'a>(
 
 /// The dialog's width for a window width — capped so it does not sprawl on a
 /// wide monitor, and never wider than the window minus a margin. Identical
-/// policy to `task-manager-app::view::logs::dialog_width`.
+/// policy to `enzim-task-manager::view::logs::dialog_width`.
 pub(crate) fn dialog_width(window_width: f32) -> f32 {
     (window_width - 48.0).clamp(240.0, 640.0)
 }

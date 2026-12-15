@@ -44,7 +44,7 @@ pub(crate) fn dirs_fallback() -> std::path::PathBuf {
         .ok()
         .filter(|s| !s.is_empty())
         .map_or_else(test_data_root, std::path::PathBuf::from);
-    base.join("store-app")
+    base.join("enzim-store")
 }
 
 // Process-scoped temporary storage preserves restart tests without reaching host user data.

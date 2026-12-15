@@ -320,7 +320,7 @@ impl Drop for Store {
 // ---------------------------------------------------------------------------
 
 fn main() -> iced::Result {
-    enzui_core::crash_report::CrashReporter::for_app("store-app", env!("CARGO_PKG_VERSION"));
+    enzui_core::crash_report::CrashReporter::for_app("enzim-store", env!("CARGO_PKG_VERSION"));
     i18n::localizer().scope(run_store)
 }
 

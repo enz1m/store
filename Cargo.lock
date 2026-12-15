@@ -944,7 +944,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "enzimos-store"
+name = "enzim-store"
 version = "0.1.25"
 dependencies = [
  "enzui-activity",

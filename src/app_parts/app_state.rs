@@ -148,7 +148,7 @@ pub(crate) struct Store {
     /// "Search installed apps" placeholder (Cluster A).
     pub library_query: String,
     /// Persisted recent-search history, newest first (Cluster A). Loaded at
-    /// boot from `~/.local/share/store-app/recent-searches.txt` and rewritten
+    /// boot from `~/.local/share/enzim-store/recent-searches.txt` and rewritten
     /// whenever a query is submitted, so it survives a restart.
     pub recent_searches: Vec<String>,
     /// Whether the titlebar's search popup is open.

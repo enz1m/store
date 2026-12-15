@@ -163,7 +163,7 @@ impl Store {
         };
         match CenterHost::spawn(provision, metadata(), registry()) {
             Ok(host) => self.center = Some(host),
-            Err(error) => eprintln!("store-app: center connector disabled: {error}"),
+            Err(error) => eprintln!("enzim-store: center connector disabled: {error}"),
         }
     }
 

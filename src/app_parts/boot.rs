@@ -334,7 +334,7 @@ impl Store {
         } else {
             // The capture harness rejects unsettled frames when CAPTURE_REQUIRE=settled.
             eprintln!(
-                "[CAPTURE_BUSY] store-app: fixture not settled — \
+                "[CAPTURE_BUSY] enzim-store: fixture not settled — \
                  dispatching async catalog/installed reads; first frame will \
                  show the loading placeholder"
             );
@@ -405,4 +405,4 @@ impl Store {
 
 /// enzimOS's background updater, which honours the automatic-updates setting.
 #[cfg(not(test))]
-const AUTOMATIC_UPDATER: &str = "/usr/lib/enzimos-store/flatpak-auto-update";
+const AUTOMATIC_UPDATER: &str = "/usr/lib/enzim-store/flatpak-auto-update";

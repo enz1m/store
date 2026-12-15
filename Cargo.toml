@@ -1,6 +1,6 @@
 [package]
 repository = "https://github.com/enz1m/store"
-name = "enzimos-store"
+name = "enzim-store"
 version = "0.1.25"
 authors = ["enzUI contributors"]
 edition = "2024"
@@ -53,7 +53,7 @@ zbus = { git = "https://github.com/enz1m/enzim-zbus.git", rev = "e182645b56d15e6
 winit = { git = "https://github.com/enz1m/enzim-winit.git", rev = "405e1caca89357f6da20eafe7ed8abc686567092" }
 
 [[bin]]
-name = "store-app"
+name = "enzim-store"
 path = "src/main.rs"
 
 [lints.rust]

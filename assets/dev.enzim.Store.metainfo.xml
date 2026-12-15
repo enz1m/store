@@ -22,7 +22,7 @@
   </description>
   <launchable type="desktop-id">dev.enzim.Store.desktop</launchable>
   <provides>
-    <binary>store-app</binary>
+    <binary>enzim-store</binary>
   </provides>
   <categories>
     <category>Settings</category>

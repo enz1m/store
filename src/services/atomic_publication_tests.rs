@@ -9,7 +9,7 @@ const OWNER_TOKEN: &str = ".owner-token";
 
 /// A scratch directory this test exclusively created.
 ///
-/// store-app has no scratch-directory dependency, so ownership is established
+/// enzim-store has no scratch-directory dependency, so ownership is established
 /// the only way a name can establish it: `create_dir` succeeding. A name that
 /// already exists is skipped, never adopted and never removed. Cleanup is
 /// bound to the token written at claim time, so a directory whose token has

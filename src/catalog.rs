@@ -775,7 +775,7 @@ impl enzui_core::persist::Persistable for CatalogIndex {
 }
 
 /// The catalogue cache beneath the validated cache root:
-/// `<cache-root>/store-app/catalog`.
+/// `<cache-root>/enzim-store/catalog`.
 ///
 /// Returns `None` when the cache tier is unavailable, in which case the app runs
 /// cacheless rather than re-deriving a path from the environment or writing
