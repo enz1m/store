@@ -10,6 +10,7 @@ impl Store {
         // and refresh the scroll. The query is *not* re-committed here
         // (it is already in the history); it is committed again only if
         // the user submits it afresh.
+        self.search_debounce = None;
         self.search_query = query;
         let to_top = Self::scroll_geometry_to_top(&self.search_scroll, SEARCH_LIST_ID);
         if !self.search_query.trim().is_empty() && self.route != Route::Search {
@@ -51,9 +52,8 @@ impl Store {
         &mut self,
         page: enzui_core::paging::PageId,
     ) -> Task<Message> {
-        let app_id = page.as_str().to_owned();
         self.featured_page = Some(page);
-        self.ensure_featured_image(app_id)
+        self.ensure_initial_featured_image()
     }
 
     pub(crate) fn batch3_featured_image_loaded(
@@ -250,12 +250,16 @@ impl Store {
                     self.installed_known = true;
                     self.enrich_installed();
                     self.apply_pending_update_scan();
+                    self.retire_stale_featured();
+                    let featured = self.ensure_initial_featured_image();
                     if self.search_popup_open {
                         return Task::batch([
+                            featured,
                             self.refresh_search_popup(),
                             self.pump_deferred_owned_read(),
                         ]);
                     }
+                    return Task::batch([featured, self.pump_deferred_owned_read()]);
                 }
                 Err(error) => self.last_error = Some(error),
             }
@@ -392,18 +396,45 @@ impl Store {
                 self.remotes_load = services::RemoteLoad::Loaded;
                 self.enrich_installed();
                 tasks.push(self.read_enzimos_catalogue(request));
+                tasks.push(self.read_support_index(request));
+                tasks.push(self.resume_catalog_install());
                 tasks.push(self.resume_catalog_detail());
                 if self.search_popup_open {
                     tasks.push(self.refresh_search_popup());
                 }
             }
             Err(error) => {
+                self.pending_catalog_install = None;
                 self.remotes_load = services::RemoteLoad::Failed(error);
             }
         }
         tasks.push(self.resume_detail_permission_read());
         tasks.push(self.pump_deferred_owned_read());
         Task::batch(tasks)
+    }
+
+    pub(crate) fn batch3_support_index_loaded(
+        &mut self,
+        request: u64,
+        index: Option<services::support::SupportIndex>,
+    ) -> Task<Message> {
+        if request != self.remotes_read_request || self.remotes_load != services::RemoteLoad::Loaded
+        {
+            return Task::none();
+        }
+        self.support_settled = true;
+        let Some(index) = index else {
+            return Task::none();
+        };
+        if index != self.support_index {
+            self.support_index = index;
+            self.support_revision = self.support_revision.wrapping_add(1);
+        }
+        if self.search_popup_open {
+            self.refresh_search_popup()
+        } else {
+            Task::none()
+        }
     }
 
     pub(crate) fn batch3_enzimos_catalogue_loaded(
@@ -420,10 +451,16 @@ impl Store {
         };
         self.enzimos_apps = apps;
         self.enrich_installed();
+        // Banner pages settled before their listing arrived retry with its
+        // artwork.
+        self.featured_images
+            .retain(|_, state| !matches!(state, featured_image::HeroImageState::Unavailable(_)));
+        self.retire_stale_featured();
+        let featured = self.ensure_initial_featured_image();
         if self.search_popup_open {
-            self.refresh_search_popup()
+            Task::batch([featured, self.refresh_search_popup()])
         } else {
-            Task::none()
+            featured
         }
     }
 }

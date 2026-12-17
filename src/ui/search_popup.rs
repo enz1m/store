@@ -25,7 +25,7 @@ const RESULT_ICON_PX: f32 = 32.0;
 
 /// The popup's content.
 pub(crate) fn content(store: &Store) -> Element<'_, Message> {
-    let field = enz_search_field(&store.search_query, Message::SearchPopupInput)
+    let field = enz_search_field(store.search_field_text(), Message::SearchPopupInput)
         .placeholder(crate::i18n::text(crate::ui::topbar::SEARCH_PLACEHOLDER))
         .on_clear(Message::SearchPopupInput(String::new()))
         .on_submit(Message::SearchPopupShowAll)
@@ -37,6 +37,9 @@ pub(crate) fn content(store: &Store) -> Element<'_, Message> {
         .spacing(SpaceToken::Sm.px())
         .width(Length::Fill);
 
+    if store.search_debounce.is_some() && store.search_popup_results.is_empty() {
+        return body.into();
+    }
     if store.search_query.trim().is_empty() {
         let recent: Vec<&String> = store.recent_searches.iter().take(5).collect();
         if recent.is_empty() {

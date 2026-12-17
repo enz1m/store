@@ -188,6 +188,12 @@ impl Store {
             updates_read_request: 0,
             remotes: default_remotes(),
             enzimos_apps: Vec::new(),
+            support_index: services::support::SupportIndex::default(),
+            support_revision: 0,
+            support_settled: false,
+            catalog_remote_adding: None,
+            pending_catalog_install: None,
+            catalog_remote_error: None,
             remotes_read_request: 0,
             remotes_load: default_remotes_load(),
             add_remote_form: if boot_add_remote {
@@ -219,7 +225,11 @@ impl Store {
             library_sort_menu_open: false,
             search_popup_results: Vec::new(),
             search_popup_total: 0,
-            icons_requested: std::collections::HashSet::new(),
+            search_revision: 0,
+            search_debounce: None,
+            row_icons: Default::default(),
+            home_icons: Default::default(),
+            active_icons: Vec::new(),
             recent_searches_reload_slot: std::sync::Arc::new(std::sync::Mutex::new(None)),
             recent_search_refusal: None,
             recent_searches_save_error: None,
@@ -325,7 +335,7 @@ impl Store {
         } else {
             // The capture harness rejects unsettled frames when CAPTURE_REQUIRE=settled.
             eprintln!(
-                "[CAPTURE_BUSY] store-app: fixture not settled — \
+                "[CAPTURE_BUSY] enzim-store: fixture not settled — \
                  dispatching async catalog/installed reads; first frame will \
                  show the loading placeholder"
             );
@@ -396,4 +406,4 @@ impl Store {
 
 /// enzimOS's background updater, which honours the automatic-updates setting.
 #[cfg(not(test))]
-const AUTOMATIC_UPDATER: &str = "/usr/lib/enzimos-store/flatpak-auto-update";
+const AUTOMATIC_UPDATER: &str = "/usr/lib/enzim-store/flatpak-auto-update";

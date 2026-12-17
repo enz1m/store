@@ -29,13 +29,19 @@ impl DataCapability {
         self.root_path.join(RECENT_SEARCHES_FILE)
     }
 
-    /// Whether Flatpak apps update in the background: on unless turned off.
+    /// Whether Flatpak apps update in the background. Until the person chooses,
+    /// enzimOS updates them and another distribution's own tools stay in charge.
     #[must_use]
     pub(crate) fn automatic_updates(&self) -> bool {
-        !matches!(
-            self.root.read_bounded(AUTOMATIC_UPDATES_FILE, 16),
-            Ok(Some(bytes)) if bytes.trim_ascii() == b"off"
-        )
+        self.automatic_updates_or(automatic_updates_default())
+    }
+
+    fn automatic_updates_or(&self, default: bool) -> bool {
+        match self.root.read_bounded(AUTOMATIC_UPDATES_FILE, 16) {
+            Ok(Some(bytes)) if bytes.trim_ascii() == b"off" => false,
+            Ok(Some(bytes)) if bytes.trim_ascii() == b"on" => true,
+            _ => default,
+        }
     }
 
     pub(crate) fn set_automatic_updates(&self, on: bool) -> io::Result<()> {
@@ -53,6 +59,27 @@ impl DataCapability {
             root_path: data_dir.to_path_buf(),
         })
     }
+}
+
+/// Background updates are on by default only on enzimOS itself; the background
+/// updater (`flatpak-auto-update`) applies the same rule.
+#[must_use]
+pub(crate) fn automatic_updates_default() -> bool {
+    // Flatpak shows the host's file at /run/host; its own /etc names the runtime.
+    [
+        "/run/host/os-release",
+        "/etc/os-release",
+        "/usr/lib/os-release",
+    ]
+    .iter()
+    .find_map(|path| std::fs::read_to_string(path).ok())
+    .is_some_and(|text| os_release_id(&text) == Some("enzimos"))
+}
+
+fn os_release_id(text: &str) -> Option<&str> {
+    text.lines()
+        .find_map(|line| line.strip_prefix("ID="))
+        .map(|value| value.trim().trim_matches(|c| c == '"' || c == '\''))
 }
 
 /// The cache tier: the validated cache app root and its descriptor-bound
@@ -323,5 +350,20 @@ impl CacheCapability {
         std::fs::create_dir_all(cache_dir)?;
         let root = SecureDir::open_root(cache_dir)?;
         Self::from_root(root, cache_dir.to_path_buf())
+    }
+}
+
+#[cfg(test)]
+mod automatic_updates_tests {
+    use super::os_release_id;
+
+    #[test]
+    fn os_release_id_reads_quoted_and_plain_values() {
+        assert_eq!(
+            os_release_id("NAME=\"enzimOS\"\nID=enzimos\n"),
+            Some("enzimos")
+        );
+        assert_eq!(os_release_id("ID=\"arch\"\nID_LIKE=x\n"), Some("arch"));
+        assert_eq!(os_release_id("ID_LIKE=arch\n"), None);
     }
 }

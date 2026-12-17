@@ -71,11 +71,12 @@ pub(crate) const SCOPE_UNKNOWN: Refusal = Refusal {
 };
 
 /// Refuse installation when every positively matched source is system-wide.
+/// The detail page offers to add a known catalogue repository for the user.
 pub(crate) const SYSTEM_REMOTE_ONLY: Refusal = Refusal {
-    label: "System repository",
-    reason: "This app is only offered by a system-wide repository, and Store can \
-             only install into your user installation. Add the repository with \
-             --user, or install it with the flatpak command line.",
+    label: "Repository not set up for you",
+    reason: "This app's repository is set up only system-wide, and Store installs \
+             apps for your account. Add the repository on the app's page, then \
+             install it.",
 };
 
 /// Defer installation while repository authority is still loading.
@@ -143,6 +144,21 @@ impl<'a> RepositoryAnswer<'a> {
     pub(crate) fn authorization(self, origin: &str) -> Authorization {
         install_authorization(origin, self.load, self.remotes)
     }
+
+    pub(crate) fn can_prepare(self, origin: &str) -> bool {
+        origin == ENZIM_REPOSITORY.origin
+            && self.authorization(origin).refusal() == Some(SYSTEM_REMOTE_ONLY)
+            && !self.remotes.iter().any(|remote| {
+                remote.name == origin
+                    && InstallScope::from_remote_options(&remote.options) == InstallScope::User
+            })
+    }
+
+    pub(crate) fn install_refusal(self, origin: &str) -> Option<Refusal> {
+        self.authorization(origin)
+            .refusal()
+            .filter(|_| !self.can_prepare(origin))
+    }
 }
 
 /// A catalogue source, matched by URL whatever the local remote is named.
@@ -163,16 +179,16 @@ pub(crate) const FLATHUB_REPOSITORY: CatalogRepository = CatalogRepository {
     url: "https://dl.flathub.org/repo/",
 };
 
-/// enzimOS's own apps. Mobile: enzimOS Mobile's channel (aarch64 builds of the enzim apps, branch
+/// The enzim apps. Mobile: enzimOS Mobile's channel (aarch64 builds of the enzim apps, branch
 /// `alpha`), the remote the phone's installer and launcher add as `enzimos-mobile`; the desktop's
-/// channel (`enzimos`, flatpak.enzim.dev) has no builds for the phone.
-pub(crate) const ENZIMOS_REPOSITORY: CatalogRepository = CatalogRepository {
+/// channel (`enzim`, flatpak.enzim.dev) has no builds for the phone.
+pub(crate) const ENZIM_REPOSITORY: CatalogRepository = CatalogRepository {
     origin: "enzimos-mobile",
     url: "https://mobile-flatpak.enzim.dev/repo/",
 };
 
 const KNOWN_CATALOG_REPOSITORIES: &[CatalogRepository] =
-    &[FLATHUB_REPOSITORY, ENZIMOS_REPOSITORY];
+    &[FLATHUB_REPOSITORY, ENZIM_REPOSITORY];
 
 pub(crate) fn deployment_matches_catalog(
     remote: &RemoteInfo,
@@ -195,7 +211,7 @@ pub(crate) fn matches_catalog_origin(remote: &RemoteInfo, origin: &str) -> bool 
     };
     let url_matches =
         normalise_repository_url(&remote.url) == normalise_repository_url(repository.url);
-    if origin == ENZIMOS_REPOSITORY.origin {
+    if origin == ENZIM_REPOSITORY.origin {
         url_matches && !remote.options.split(',').any(|flag| {
             matches!(flag.trim(), "disabled" | "noenumerate" | "no-gpg-verify")
         })

@@ -16,7 +16,7 @@ impl ShellActivity {
     #[cfg(not(test))]
     pub(crate) fn production() -> Self {
         Self {
-            publisher: Publisher::new("io.github.enzui.Store").ok(),
+            publisher: Publisher::new("dev.enzim.Store").ok(),
             ..Self::default()
         }
     }

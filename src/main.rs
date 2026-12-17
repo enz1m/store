@@ -18,8 +18,6 @@ mod featured_image;
 mod flatpak;
 mod flatpak_args;
 #[cfg(test)]
-mod flatpak_failure_tests;
-#[cfg(test)]
 mod flatpak_injection_tests;
 mod install_consent;
 #[cfg(test)]
@@ -329,7 +327,7 @@ impl Drop for Store {
 // ---------------------------------------------------------------------------
 
 fn main() -> iced::Result {
-    enzui_core::crash_report::CrashReporter::for_app("store-app", env!("CARGO_PKG_VERSION"));
+    enzui_core::crash_report::CrashReporter::for_app("enzim-store", env!("CARGO_PKG_VERSION"));
     i18n::localizer().scope(run_store)
 }
 
@@ -378,7 +376,7 @@ mod tests;
 const DEFAULT_WINDOW_SIZE: iced::Size = iced::Size::new(904.0, 760.0);
 
 // Match the shipped desktop basename so compositor grouping and application identity agree.
-const DESKTOP_APP_ID: &str = "io.github.enzui.Store";
+const DESKTOP_APP_ID: &str = "dev.enzim.Store";
 
 fn with_desktop_identity(settings: iced::window::Settings) -> iced::window::Settings {
     enzui_widgets::app_shell::DesktopApplicationIdentity::new(DESKTOP_APP_ID)

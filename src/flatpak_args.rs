@@ -4,27 +4,36 @@
 //! effect validates those values again, then places a single `--` before the
 //! first operand so an operand can never be reinterpreted as an option.
 
-/// Flatpak's reverse-DNS application-ID grammar.
+/// Flatpak's application-ID grammar, as enforced by `flatpak_is_valid_name`.
 ///
-/// IDs have at least three non-empty components, are at most 255 bytes, and
-/// every component starts with an ASCII letter followed by ASCII letters,
-/// digits, or underscores.
+/// An ID is at most 255 bytes and has at least three non-empty, dot-separated
+/// components. Each component starts with an ASCII letter or underscore and
+/// continues with ASCII letters, digits or underscores; the last component may
+/// also contain `-`, including as its first character. The first component can
+/// never be the last, so an accepted ID never begins with `-` or `.`.
 pub(crate) fn validate_app_id(app_id: &str) -> Result<(), String> {
-    if app_id.is_empty() || app_id.len() > 255 {
-        return Err("invalid Flatpak application ID".into());
-    }
-    let mut components = 0;
-    for component in app_id.split('.') {
-        components += 1;
+    fn component_is_valid(component: &str, last: bool) -> bool {
+        let allowed =
+            |byte: u8| byte.is_ascii_alphabetic() || byte == b'_' || (last && byte == b'-');
         let mut bytes = component.bytes();
-        if !bytes.next().is_some_and(|byte| byte.is_ascii_alphabetic())
-            || !bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
-        {
-            return Err("invalid Flatpak application ID".into());
-        }
+        bytes.next().is_some_and(allowed)
+            && bytes.all(|byte| allowed(byte) || byte.is_ascii_digit())
     }
-    if components < 3 {
-        return Err("invalid Flatpak application ID".into());
+    let invalid = || Err("invalid Flatpak application ID".into());
+    if app_id.len() > 255 {
+        return invalid();
+    }
+    let components = app_id.split('.').collect::<Vec<_>>();
+    let Some((last, leading)) = components.split_last() else {
+        return invalid();
+    };
+    if leading.len() < 2
+        || !leading
+            .iter()
+            .all(|component| component_is_valid(component, false))
+        || !component_is_valid(last, true)
+    {
+        return invalid();
     }
     Ok(())
 }
@@ -108,5 +117,82 @@ impl FlatpakArgs {
 
     pub(crate) fn finish(self) -> Vec<String> {
         self.args
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FlatpakArgs, validate_app_id};
+
+    #[test]
+    fn accepts_catalogue_ids_flatpak_accepts() {
+        for id in [
+            "org.mozilla.firefox",
+            "io.gitlab.librewolf-community",
+            "org.virt_manager.virt-manager",
+            "com.qzandronum.Q-Zandronum",
+            "org.DolphinEmu.dolphin-emu",
+            "com.github._4lex4.ScanTailor-Advanced",
+            "net._86box._86Box",
+            "de._0x539.gobby",
+            "org.example.-leading-dash",
+            "a.b.c",
+        ] {
+            assert_eq!(validate_app_id(id), Ok(()), "{id}");
+        }
+        let longest = format!("a{}.b.c", "a".repeat(250));
+        assert_eq!(longest.len(), 255);
+        assert_eq!(validate_app_id(&longest), Ok(()));
+    }
+
+    #[test]
+    fn rejects_ids_flatpak_rejects() {
+        let overlong = format!("a{}.b.c", "a".repeat(251));
+        for id in [
+            "",
+            "org",
+            "org.example",
+            "-org.example.App",
+            "--reset.example.App",
+            "org.exa-mple.App",
+            "org-example.Foo.App",
+            ".org.example.App",
+            "org.example.App.",
+            "org..example.App",
+            "org.example..",
+            "..",
+            "org.example.0App",
+            "org.9example.App",
+            "org.example.App/../x",
+            "org.example.App name",
+            "org.example.App\n",
+            "org.example.App\0",
+            "org.example.Äpp",
+            "org.example.Ａpp",
+            "org.example.App=1",
+            "org.example.App\u{200b}",
+            overlong.as_str(),
+        ] {
+            assert!(validate_app_id(id).is_err(), "{id:?}");
+        }
+    }
+
+    #[test]
+    fn dashed_id_is_an_operand_after_the_boundary() {
+        let mut args = FlatpakArgs::new("install");
+        args.options(["--user", "-y"]);
+        args.remote("flathub").unwrap();
+        args.app_id("org.example.-reset").unwrap();
+        assert_eq!(
+            args.finish(),
+            [
+                "install",
+                "--user",
+                "-y",
+                "--",
+                "flathub",
+                "org.example.-reset"
+            ]
+        );
     }
 }

@@ -69,6 +69,7 @@ pub(crate) enum Message {
         generation: u64,
         verification: services::PublisherVerification,
     },
+    ScreenshotPreview(String, u64, Vec<services::Screenshot>),
     /// One identity-bound screenshot request completed. The app id and
     /// generation prevent a late result from an older detail navigation from
     /// replacing the current app's gallery.
@@ -278,9 +279,15 @@ pub(crate) enum Message {
         request: u64,
         terminal: flatpak::ReadTaskError,
     },
+    EnzimosListings(u64, Vec<AppEntry>),
     EnzimosCatalogueLoaded {
         request: u64,
         apps: Option<Vec<AppEntry>>,
+    },
+    /// The remotes' end-of-life listing for the remote read `request`.
+    SupportIndexLoaded {
+        request: u64,
+        index: Option<services::support::SupportIndex>,
     },
 
     /// The persisted cache settled off-thread on the catalogue pool, carrying
@@ -356,6 +363,10 @@ pub(crate) enum Message {
     /// Completion for one exact Add Remote showing. A stale completion from a
     /// closed/reopened form is ignored even when its draft happens to match.
     RemoteAdded(u64, Result<(), String>),
+    /// Add a known catalogue repository that is only set up system-wide to
+    /// the user installation, so its apps can be installed.
+    AddCatalogRemote(String),
+    CatalogRemoteAdded(String, Result<(), String>),
     /// Pre-mutation repository read bound to its draft generation.
     RemoteAddPlanned(u64, Result<services::RemoteAddPlan, String>),
 
@@ -385,10 +396,9 @@ pub(crate) enum Message {
     SearchPopupDismissed,
     /// The search popup's query changed; it searches without leaving the page.
     SearchPopupInput(String),
+    SearchSettled(u64),
     /// "Show all results", or Enter: the Search page for the query.
     SearchPopupShowAll,
-    /// Icons fetched for rows a list shows (search popup, Search, a category).
-    RowIconsLoaded(Vec<(String, crate::bounded_image::RemoteImage)>),
     /// The Search page's list scrolled to this offset.
     SearchScrolled(f32),
     /// An open category's list scrolled to this offset.
@@ -447,6 +457,7 @@ impl enzui_core::crash_report::MessageKind for Message {
             Self::DetailContextLoaded { .. } => "DetailContextLoaded",
             Self::VerificationRetryRequested(..) => "VerificationRetryRequested",
             Self::VerificationLoaded { .. } => "VerificationLoaded",
+            Self::ScreenshotPreview(..) => "ScreenshotPreview",
             Self::ScreenshotsLoaded { .. } => "ScreenshotsLoaded",
             Self::OpenScreenshot(..) => "OpenScreenshot",
             Self::ScreenshotViewerEvent(..) => "ScreenshotViewerEvent",
@@ -516,7 +527,9 @@ impl enzui_core::crash_report::MessageKind for Message {
             Self::UpdateCheckRetryRequested => "UpdateCheckRetryRequested",
 
             Self::OwnedRemotesLoaded { .. } => "RemotesLoaded",
+            Self::EnzimosListings(..) => "EnzimosListings",
             Self::EnzimosCatalogueLoaded { .. } => "EnzimosCatalogueLoaded",
+            Self::SupportIndexLoaded { .. } => "SupportIndexLoaded",
             Self::RemotesReadTerminated { .. } => "RemotesReadTerminated",
 
             Self::CatalogCacheLoaded { .. } => "CatalogCacheLoaded",
@@ -554,6 +567,8 @@ impl enzui_core::crash_report::MessageKind for Message {
             Self::CloseRepositoriesDialog => "CloseRepositoriesDialog",
             Self::RepositoriesDialogEvent(..) => "RepositoriesDialogEvent",
             Self::RemoteAdded(..) => "RemoteAdded",
+            Self::AddCatalogRemote(..) => "AddCatalogRemote",
+            Self::CatalogRemoteAdded(..) => "CatalogRemoteAdded",
             Self::RemoteAddPlanned(..) => "RemoteAddPlanned",
             Self::AddRemoteReplaceConfirmed => "AddRemoteReplaceConfirmed",
             Self::AddRemoteRenameRequested => "AddRemoteRenameRequested",
@@ -567,8 +582,8 @@ impl enzui_core::crash_report::MessageKind for Message {
             Self::SearchPopupToggled => "SearchPopupToggled",
             Self::SearchPopupDismissed => "SearchPopupDismissed",
             Self::SearchPopupInput(..) => "SearchPopupInput",
+            Self::SearchSettled(..) => "SearchSettled",
             Self::SearchPopupShowAll => "SearchPopupShowAll",
-            Self::RowIconsLoaded(..) => "RowIconsLoaded",
             Self::SearchScrolled(..) => "SearchScrolled",
             Self::CategoryScrolled(..) => "CategoryScrolled",
             Self::TitlebarOverflow(..) => "TitlebarOverflow",

@@ -152,7 +152,7 @@ pub(crate) enum StartOutcome {
 // UrlLauncher — the owned lifecycle
 // ---------------------------------------------------------------------------
 
-/// The store-app link-opener state.
+/// The enzim-store link-opener state.
 ///
 /// Owns at most one live [`PendingOpenUri`] at a time. Starting a second
 /// URL supersedes the first: the previous request is cancelled with

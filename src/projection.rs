@@ -25,6 +25,7 @@ pub(crate) struct ProjectionKey {
     catalog_index: u64,
     updates: u64,
     recently_uninstalled: u64,
+    support: u64,
 }
 
 // Hash a slice of entries **field by field**.
@@ -57,7 +58,7 @@ pub(crate) fn hash_entries(entries: &[AppEntry]) -> u64 {
             icon_url,
             icon_image,
             license,
-            is_eol,
+            downloads_extra_data,
             category,
             install_scope,
             also_installed_in,
@@ -86,7 +87,7 @@ pub(crate) fn hash_entries(entries: &[AppEntry]) -> u64 {
         icon_url.hash(&mut h);
         icon_image.is_some().hash(&mut h);
         license.hash(&mut h);
-        is_eol.hash(&mut h);
+        downloads_extra_data.hash(&mut h);
         category.hash(&mut h);
         // Scope changes alter row controls and must invalidate their projection.
         install_scope.hash(&mut h);
@@ -128,6 +129,7 @@ impl ProjectionKey {
                 h.finish()
             },
             recently_uninstalled: hash_entries(&store.recently_uninstalled),
+            support: store.support_revision,
         }
     }
 }
@@ -162,13 +164,18 @@ impl RowProjection {
                 rows
             }
             // Borrow the complete catalogue and clone only matching rows.
-            Route::Search => crate::model::search_rows_from(
-                store.catalog_candidates().into_iter(),
-                &store.search_query,
-                store.filters,
-                &store.installed_ids(),
-                &store.update_ids(),
-            ),
+            Route::Search => {
+                crate::model::indexed_search(
+                    store.catalog_candidates().into_iter(),
+                    &store.search_query,
+                    store.filters,
+                    &store.support_index,
+                    &store.installed_ids(),
+                    &store.update_ids(),
+                    Some((&store.catalog_index, usize::MAX)),
+                )
+                .0
+            }
             Route::Categories => match &store.browse_category {
                 Some(key) => {
                     let mut r = crate::model::category_rows_from(
@@ -208,6 +215,23 @@ impl RowProjection {
             rows,
             popular: Vec::new(),
         }
+    }
+
+    // A decoded icon cannot change list membership or order. Patch both
+    // arrivals and evictions without ranking and cloning the list again.
+    pub(crate) fn refresh_icons(
+        &mut self,
+        index: &crate::catalog::CatalogIndex,
+        key: ProjectionKey,
+    ) {
+        for row in &mut self.rows {
+            if !row.from_enzimos
+                && let Some(entry) = index.entry(&row.id)
+            {
+                row.icon_image = entry.icon_image.clone();
+            }
+        }
+        self.key = Some(key);
     }
 
     pub(crate) fn rows(&self) -> &[AppEntry] {

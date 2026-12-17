@@ -423,10 +423,11 @@ pub(crate) fn view<'a>(store: &'a Store, rows: &'a [AppEntry], width: f32) -> El
     // The list's first heading heads the list from above it: as a list item
     // it sits at the foot of a full row pitch, a band of empty space under
     // the search field.
+    let installed_label = installed_section_label(store.update_discovery.badge());
     let mut owned_items: Vec<LibraryItem> = library_items(rows);
     if let Some(LibraryItem::Section(lead)) = owned_items.first() {
         body.push(
-            container(section_line(lead))
+            container(section_line(lead, installed_label))
                 .padding(
                     Padding::new(0.0)
                         .top(SpaceToken::Lg.px())
@@ -473,7 +474,7 @@ pub(crate) fn view<'a>(store: &'a Store, rows: &'a [AppEntry], width: f32) -> El
     } else {
         // Retained rows skip work during activity animation; scroll invalidation rebuilds the visible window.
         // Apps with a pending update lead under their own heading; the rest
-        // follow under "Up to date". Headings are list items of the same
+        // follow under the current scan status. Headings are list items of the same
         // pitch, so the window arithmetic stays uniform.
         // Immutable Rc handles let repeated cold-cache builders carry owned rows and scope-specific authorization.
         let update_authorizations: Rc<
@@ -519,7 +520,7 @@ pub(crate) fn view<'a>(store: &'a Store, rows: &'a [AppEntry], width: f32) -> El
             let list: Element<'static, Message> =
                 enz_virtual_list(provider, chrome::row_pitch(), move |_i, item| {
                     let content = match item {
-                        LibraryItem::Section(section) => section_row(section),
+                        LibraryItem::Section(section) => section_row(section, installed_label),
                         LibraryItem::App(entry) => installed_row(
                             entry,
                             density,
@@ -640,6 +641,27 @@ pub(crate) const IN_PROGRESS_LABEL: &str = "In progress";
 /// Heading of the installed apps with a pending update.
 pub(crate) const UPDATES_SECTION_LABEL: &str = "Available Updates";
 /// Heading of the installed apps without a pending update.
+fn installed_section_label(badge: crate::services::UpdateBadge) -> &'static str {
+    use crate::services::UpdateBadge;
+    match badge {
+        UpdateBadge::Checking => "Checking for updates…",
+        UpdateBadge::Incomplete { .. } => "Installed",
+        UpdateBadge::UpToDate | UpdateBadge::Behind(_) => UP_TO_DATE_SECTION_LABEL,
+    }
+}
+
+#[test]
+fn installed_heading_requires_a_complete_check() {
+    use crate::services::UpdateBadge::*;
+    assert_eq!(installed_section_label(Checking), "Checking for updates…");
+    assert_eq!(
+        installed_section_label(Incomplete { known: 0 }),
+        "Installed"
+    );
+    assert_eq!(installed_section_label(UpToDate), "Up to date");
+    assert_eq!(installed_section_label(Behind(2)), "Up to date");
+}
+
 pub(crate) const UP_TO_DATE_SECTION_LABEL: &str = "Up to date";
 
 /// Which installed-list heading a section row is.
@@ -727,25 +749,34 @@ impl enzui_core::virtual_sequence::KeyedProvider<LibraryItem> for LibraryItems {
 /// A section heading in the installed list, in the "Available Updates"
 /// grammar: uppercase label, muted count, and trailing bulk action. It sits
 /// at the bottom of its row pitch so it reads as the head of the rows below.
-fn section_row<'a>(heading: &SectionHeading) -> Element<'a, Message> {
+fn section_row<'a>(
+    heading: &SectionHeading,
+    installed_label: &'static str,
+) -> Element<'a, Message> {
     // The same measure the app rows use, so the heading starts at their edge.
     // The search field's trailing gutter too, so every section's count ends
     // where the field and the rows' last controls do.
-    container(chrome::readable_measure(section_line(heading)))
-        .padding(
-            Padding::new(0.0)
-                .bottom(SpaceToken::Xs.px())
-                .right(chrome::SCROLLBAR_GUTTER),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .align_y(iced::alignment::Vertical::Bottom)
-        .into()
+    container(chrome::readable_measure(section_line(
+        heading,
+        installed_label,
+    )))
+    .padding(
+        Padding::new(0.0)
+            .bottom(SpaceToken::Xs.px())
+            .right(chrome::SCROLLBAR_GUTTER),
+    )
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .align_y(iced::alignment::Vertical::Bottom)
+    .into()
 }
 
 /// A section's label, with its count on the far side (and the section's
 /// action after it).
-fn section_line<'a>(heading: &SectionHeading) -> Element<'a, Message> {
+fn section_line<'a>(
+    heading: &SectionHeading,
+    installed_label: &'static str,
+) -> Element<'a, Message> {
     let mut line = row![]
         .spacing(SpaceToken::Sm.px())
         .align_y(Alignment::Center)
@@ -774,7 +805,7 @@ fn section_line<'a>(heading: &SectionHeading) -> Element<'a, Message> {
         }
         LibrarySection::UpToDate => {
             line = line.extend([
-                chrome::section_label(crate::i18n::label(UP_TO_DATE_SECTION_LABEL)),
+                chrome::section_label(crate::i18n::label(installed_label)),
                 Space::new().width(Length::Fill).into(),
                 chrome::muted_caption(crate::model::app_count_label(heading.count)),
             ]);

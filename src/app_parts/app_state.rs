@@ -2,6 +2,13 @@
 
 use super::*;
 
+pub(crate) struct PendingCatalogInstall {
+    pub(crate) route: Route,
+    pub(crate) generation: u64,
+    pub(crate) id: String,
+    pub(crate) name: String,
+}
+
 pub(crate) struct Store {
     /// Framework-owned launch forwarding and activation.
     pub(crate) instance: enzui_widgets::single_instance::SingleInstance,
@@ -97,6 +104,18 @@ pub(crate) struct Store {
     pub(crate) updates_read_request: u64,
     pub remotes: Vec<RemoteInfo>,
     pub(crate) enzimos_apps: Vec<AppEntry>,
+    /// End-of-life state from the remotes' summaries, read after each remote listing.
+    pub(crate) support_index: services::support::SupportIndex,
+    /// Bumped whenever `support_index` changes, so row projections refresh.
+    pub(crate) support_revision: u64,
+    /// Whether a support read has answered since startup; until then the
+    /// detail page shows a placeholder instead of Unknown.
+    pub(crate) support_settled: bool,
+    /// A known catalogue repository being added to the user installation.
+    pub(crate) catalog_remote_adding: Option<String>,
+    /// Why the last attempt to add a catalogue repository failed.
+    pub(crate) catalog_remote_error: Option<String>,
+    pub(crate) pending_catalog_install: Option<PendingCatalogInstall>,
     pub(crate) remotes_read_request: u64,
     /// Repository read state; installing requires a positively known, usable repository.
     pub remotes_load: services::RemoteLoad,
@@ -132,7 +151,7 @@ pub(crate) struct Store {
     /// "Search installed apps" placeholder (Cluster A).
     pub library_query: String,
     /// Persisted recent-search history, newest first (Cluster A). Loaded at
-    /// boot from `~/.local/share/store-app/recent-searches.txt` and rewritten
+    /// boot from `~/.local/share/enzim-store/recent-searches.txt` and rewritten
     /// whenever a query is submitted, so it survives a restart.
     pub recent_searches: Vec<String>,
     /// Whether the titlebar's search popup is open.
@@ -142,8 +161,11 @@ pub(crate) struct Store {
     /// The popup's best matches for `search_query`, and how many there are.
     pub(crate) search_popup_results: Vec<services::AppEntry>,
     pub(crate) search_popup_total: usize,
-    /// Apps whose icons a list has asked for, so scrolling asks only once.
-    pub(crate) icons_requested: std::collections::HashSet<String>,
+    pub(crate) search_debounce: Option<(String, iced::task::Handle)>,
+    pub(crate) search_revision: u64,
+    pub(crate) row_icons: std::collections::VecDeque<String>,
+    pub(crate) home_icons: std::collections::VecDeque<String>,
+    pub(crate) active_icons: Vec<String>,
     /// Set when the recent-search file was refused whole; automatic writes are
     /// blocked and the search UI offers retry/retire (Cluster A recovery).
     pub recent_searches_unavailable: Option<services::RecentSearchesUnavailable>,

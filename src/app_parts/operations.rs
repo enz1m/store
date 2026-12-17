@@ -136,7 +136,7 @@ impl Store {
                 continue;
             }
             let (title, body) = crate::ui::chrome::failure_copy(
-                format!("{} {} failed", op.kind.verb(), op.name),
+                crate::ui::chrome::operation_failed_title(op.kind, &op.name),
                 Some(error.clone()),
             );
             let mut spec = ToastSpec::new(title)
@@ -144,6 +144,11 @@ impl Store {
                 .coalesce_key(format!("store-operation-failure:{}", op.app_id));
             if let Some(body) = body {
                 spec = spec.description(body);
+            }
+            if matches!(op.kind, OpKind::Install | OpKind::Update)
+                && self.action_authorization(&op.app_id, op.kind).is_allowed()
+            {
+                spec = spec.action_label(crate::i18n::label("Retry"));
             }
             let id = self.toasts.push(spec);
             self.toasted_failures
@@ -165,6 +170,34 @@ impl Store {
                 self.close_recovery_toast = Some((error, self.toasts.push(spec)));
             }
         }
+    }
+
+    pub(crate) fn retry_toasted_failure(
+        &mut self,
+        toast_id: enzui_widgets::toast_host::ToastId,
+    ) -> Task<Message> {
+        let Some((app_id, attempt)) = self
+            .toasted_failures
+            .iter()
+            .find(|(_, _, _, id)| *id == toast_id)
+            .map(|(app_id, attempt, _, _)| (app_id.clone(), *attempt))
+        else {
+            return Task::none();
+        };
+        let Some((name, kind)) = self
+            .operations
+            .iter()
+            .find(|op| op.app_id == app_id && op.attempt == attempt && op.error.is_some())
+            .map(|op| (op.name.clone(), op.kind))
+        else {
+            return Task::none();
+        };
+        if !matches!(kind, OpKind::Install | OpKind::Update) {
+            return Task::none();
+        }
+        self.operations
+            .retain(|op| !(op.app_id == app_id && op.attempt == attempt));
+        self.start_operation(app_id, name, kind)
     }
 
     fn abandon_pending_updates(&mut self) {
@@ -208,6 +241,27 @@ impl Store {
         name: String,
         kind: OpKind,
     ) -> Task<Message> {
+        self.start_operation_inner(app_id, name, kind, false)
+    }
+
+    pub(crate) fn start_uninstall(
+        &mut self,
+        app_id: String,
+        name: String,
+        delete_data: bool,
+    ) -> Task<Message> {
+        self.start_operation_inner(app_id, name, OpKind::Uninstall, delete_data)
+    }
+
+    fn start_operation_inner(
+        &mut self,
+        app_id: String,
+        name: String,
+        kind: OpKind,
+        delete_data: bool,
+    ) -> Task<Message> {
+        // Consume a confirmation even on refusal. A later retry needs a new review.
+        let confirmation = self.confirmed_install.take();
         if self
             .operations
             .iter()
@@ -217,6 +271,9 @@ impl Store {
         }
         if let Err(error) = flatpak_args::validate_app_id(&app_id) {
             return self.refuse_operation(&app_id, &name, kind, error);
+        }
+        if kind == OpKind::Install && self.is_installed(&app_id) {
+            return Task::none();
         }
         let scope = match self.action_authorization(&app_id, kind) {
             services::Authorization::Allowed(scope) => scope,
@@ -230,7 +287,7 @@ impl Store {
             return self.refuse_operation(&app_id, &name, kind, OPERATION_BUSY.to_owned());
         }
         let reviewed_install = if matches!(kind, OpKind::Install | OpKind::Update) {
-            match self.confirmed_install.take().filter(|review| {
+            match confirmation.filter(|review| {
                 review.app_id == app_id && review.update == (kind == OpKind::Update)
             }) {
                 Some(review) => Some(review),
@@ -260,6 +317,7 @@ impl Store {
                 name,
                 kind,
                 scope,
+                delete_data: delete_data && kind == OpKind::Uninstall,
                 reviewed_install,
             },
             self.flatpak_program.clone(),
@@ -381,7 +439,9 @@ impl Store {
                     op.is_in_flight() && op.app_id == id.app_id && op.attempt == id.attempt
                 }) {
                     op.finished = true;
-                    op.progress = 1.0;
+                    if succeeded {
+                        op.progress = 1.0;
+                    }
                     op.message = match terminal {
                         flatpak::OperationTerminal::Succeeded => op.kind.past().to_owned(),
                         flatpak::OperationTerminal::SucceededNoted(note) => {

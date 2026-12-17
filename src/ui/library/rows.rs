@@ -256,12 +256,18 @@ pub(super) fn installed_error_title() -> &'static str {
 /// so the user is not told to retry a missing-`flatpak` error forever.
 /// Mirrors [`crate::ui::discover::catalog_error_description`].
 pub(super) fn installed_error_description(error: &str) -> String {
-    format!(
-        "flatpak could not be asked what is installed, so this list is not \
-         empty — it is unknown. Check that flatpak is installed and try \
-         again. ({error})"
-    )
+    installed_error_description_in(crate::i18n::localizer(), error)
 }
+
+pub(crate) fn installed_error_description_in(
+    localizer: &enzui_core::localization::Localizer,
+    error: &str,
+) -> String {
+    let error = error.to_owned();
+    crate::i18n::format(localizer, INSTALLED_ERROR_BODY, &[("error", &error)])
+}
+
+const INSTALLED_ERROR_BODY: &str = "flatpak could not be asked what is installed, so this list is not empty — it is unknown. Check that flatpak is installed and try again. ({error})";
 
 /// Describe failed repository reads separately from a successfully empty configuration.
 pub(crate) fn repositories_error_title() -> &'static str {
@@ -272,13 +278,18 @@ pub(crate) fn repositories_error_title() -> &'static str {
 /// diagnostic so Retry is not offered forever against an unfixable cause.
 /// Mirrors [`installed_error_description`].
 pub(crate) fn repositories_error_description(error: &str) -> String {
-    format!(
-        "flatpak could not be asked which repositories are configured, so this \
-         list is not empty — it is unknown. Until it is known, apps cannot be \
-         installed, because Store cannot tell which repository would supply \
-         them. ({error})"
-    )
+    repositories_error_description_in(crate::i18n::localizer(), error)
 }
+
+pub(crate) fn repositories_error_description_in(
+    localizer: &enzui_core::localization::Localizer,
+    error: &str,
+) -> String {
+    let error = error.to_owned();
+    crate::i18n::format(localizer, REPOSITORIES_ERROR_BODY, &[("error", &error)])
+}
+
+const REPOSITORIES_ERROR_BODY: &str = "flatpak could not be asked which repositories are configured, so this list is not empty — it is unknown. Until it is known, apps cannot be installed, because Store cannot tell which repository would supply them. ({error})";
 
 // A remote's display title, falling back to its name.
 pub(crate) fn remote_title(remote: &RemoteInfo) -> String {
@@ -383,7 +394,7 @@ pub(crate) fn update_check_notice<'a>(store: &Store) -> Option<Element<'a, Messa
         lines = lines.push(
             enz_button(
                 if in_flight {
-                    crate::i18n::label("Checking…")
+                    crate::i18n::label("Checking for updates…")
                 } else {
                     crate::i18n::label(UPDATE_RETRY_LABEL)
                 },

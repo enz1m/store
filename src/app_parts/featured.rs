@@ -20,6 +20,11 @@ impl Store {
         if self.featured_images.contains_key(&app_id) {
             return Task::none();
         }
+        // An enzimOS app shown from its installed copy waits for its
+        // catalogue listing, which names its artwork.
+        if self.is_enzimos_featured(&app_id) && !self.enzimos_apps.iter().any(|e| e.id == app_id) {
+            return Task::none();
+        }
         self.dispatch_featured_load(app_id)
     }
 
@@ -39,9 +44,22 @@ impl Store {
             .insert(app_id.clone(), featured_image::HeroImageState::Loading);
         let cache_root = cache.featured_cache_path().to_path_buf();
         let refused_app = app_id.clone();
-        let task = self.read_owner.submit(generation, move |_ctx| {
-            featured_image::load(cache_root, app_id)
-        });
+        // An enzimOS app's artwork comes from its own catalogue listing; its
+        // id is never sent to Flathub.
+        let enzimos_shot = self
+            .is_enzimos_featured(&app_id)
+            .then(|| self.enzimos_banner_shot(&app_id));
+        let task = self
+            .read_owner
+            .submit(generation, move |_ctx| match enzimos_shot {
+                Some(Some(url)) => featured_image::load_enzimos(cache_root, app_id, url),
+                Some(None) => featured_image::HeroImageOutcome {
+                    app_id,
+                    brand: None,
+                    result: Err("no screenshot supplied".to_owned()),
+                },
+                None => featured_image::load(cache_root, app_id),
+            });
         read_pool_task(
             task,
             move |outcome| Message::FeaturedImageLoaded {
@@ -78,9 +96,52 @@ impl Store {
         Task::none()
     }
 
-    // Current hero ids in fallback order. Kept effect-free so it is safe to
-    // call while adopting a catalogue, before the projection cache is synced.
+    /// The enzimOS apps the banner features: the curated apps first, then
+    /// the remaining enzimOS apps, up to the curated count.
+    pub(crate) fn enzimos_featured_entries(&self) -> Vec<&AppEntry> {
+        let mut entries = self.enzimos_home_entries();
+        entries.sort_by_key(|entry| {
+            featured_image::ENZIMOS_FEATURED_ORDER
+                .iter()
+                .position(|id| *id == entry.id)
+                .unwrap_or(usize::MAX)
+        });
+        entries.truncate(featured_image::ENZIMOS_FEATURED_ORDER.len());
+        entries
+    }
+
+    fn is_enzimos_featured(&self, app_id: &str) -> bool {
+        self.enzimos_featured_entries()
+            .iter()
+            .any(|entry| entry.id == app_id)
+    }
+
+    // The first screenshot of an enzimOS app's catalogue listing.
+    fn enzimos_banner_shot(&self, app_id: &str) -> Option<String> {
+        let detail = self
+            .enzimos_apps
+            .iter()
+            .find(|entry| entry.id == app_id)?
+            .enzimos_detail
+            .as_ref()?;
+        detail
+            .screenshot_candidates
+            .first()?
+            .sizes
+            .first()
+            .map(|size| size.src.clone())
+            .filter(|url| !url.is_empty())
+    }
+
+    // Current hero ids in fallback order: enzimOS apps when the enzimOS
+    // repository lists any, otherwise Flathub's leading apps. Kept
+    // effect-free so it is safe to call while adopting a catalogue, before
+    // the projection cache is synced.
     pub(crate) fn current_featured_ids(&self) -> Vec<String> {
+        let enzimos = self.enzimos_featured_entries();
+        if !enzimos.is_empty() {
+            return enzimos.into_iter().map(|entry| entry.id.clone()).collect();
+        }
         let source = if !self.catalog.popular.is_empty() {
             &self.catalog.popular
         } else if !self.catalog.trending.is_empty() {
@@ -95,13 +156,48 @@ impl Store {
             .collect()
     }
 
-    // Warm each bounded carousel page so paging does not reveal a fresh
-    // loading placeholder.
+    // Drop artwork for apps that left the banner, so the memory bound holds
+    // and a load still in flight for a dropped page cannot revive it.
+    pub(crate) fn retire_stale_featured(&mut self) {
+        let current = self.current_featured_ids();
+        self.featured_images
+            .retain(|app_id, _| current.iter().any(|id| id == app_id));
+        self.featured_generations
+            .retain(|app_id, _| current.iter().any(|id| id == app_id));
+        self.featured_deferred
+            .retain(|app_id| current.iter().any(|id| id == app_id));
+        if self
+            .featured_page
+            .as_ref()
+            .is_some_and(|page| !current.iter().any(|id| id == page.as_str()))
+        {
+            self.featured_page = None;
+        }
+    }
+
+    // Warm the shown banner page and its neighbours so paging either way
+    // does not reveal a fresh loading placeholder.
     pub(crate) fn ensure_initial_featured_image(&mut self) -> Task<Message> {
-        let tasks = self
-            .current_featured_ids()
+        let ids = self.current_featured_ids();
+        let count = ids.len();
+        if count == 0 {
+            return Task::none();
+        }
+        let shown = self
+            .featured_page
+            .as_ref()
+            .and_then(|page| ids.iter().position(|id| id == page.as_str()))
+            .unwrap_or(0);
+        let mut wanted: Vec<String> = Vec::with_capacity(3);
+        for index in [shown, (shown + 1) % count, (shown + count - 1) % count] {
+            if !wanted.contains(&ids[index]) {
+                wanted.push(ids[index].clone());
+            }
+        }
+        let tasks: Vec<_> = wanted
             .into_iter()
-            .map(|id| self.ensure_featured_image(id));
+            .map(|id| self.ensure_featured_image(id))
+            .collect();
         Task::batch(tasks)
     }
 

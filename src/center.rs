@@ -17,7 +17,7 @@ use super::*;
 
 // The app id the center credential is enrolled under.
 #[cfg(not(test))]
-pub(crate) const CENTER_APP_ID: &str = "io.github.enzui.Store";
+pub(crate) const CENTER_APP_ID: &str = "dev.enzim.Store";
 // The most rows one listing returns.
 pub(crate) const LIST_LIMIT_MAX: usize = 50;
 
@@ -163,7 +163,7 @@ impl Store {
         };
         match CenterHost::spawn(provision, metadata(), registry()) {
             Ok(host) => self.center = Some(host),
-            Err(error) => eprintln!("store-app: center connector disabled: {error}"),
+            Err(error) => eprintln!("enzim-store: center connector disabled: {error}"),
         }
     }
 
@@ -204,6 +204,7 @@ impl Store {
                     self.catalog_candidates().into_iter(),
                     &query,
                     crate::model::SearchFilters::default(),
+                    &self.support_index,
                     &self.installed_ids(),
                     &self.update_ids(),
                 );

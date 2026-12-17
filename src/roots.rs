@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// This application's data-directory segment.
-const STORE_APP_ID: &str = "store-app";
+const STORE_APP_ID: &str = "enzim-store";
 
 /// The recent-search history file beneath the data root.
 const RECENT_SEARCHES_FILE: &str = "recent-searches.txt";
@@ -576,10 +576,10 @@ impl RootsUnavailable {
     }
 }
 
-// The validated single-segment application id. `store-app` is a compile-time
+// The validated single-segment application id. `enzim-store` is a compile-time
 // constant that satisfies the id policy, so construction cannot fail.
 fn store_app_id() -> AppId {
-    AppId::new(STORE_APP_ID).expect("store-app is a valid application id")
+    AppId::new(STORE_APP_ID).expect("enzim-store is a valid application id")
 }
 
 #[path = "roots/capabilities.rs"]

@@ -89,6 +89,9 @@ impl Store {
         self.close_emitted = false;
         self.close_keep_open_requested = false;
         self.detail_cancellation.cancel();
+        self.search_debounce = None;
+        self.catalog_icons_task = None;
+        self.active_icons.clear();
         self.installed_read_request = 0;
         self.remotes_read_request = 0;
         self.updates_read_request = 0;

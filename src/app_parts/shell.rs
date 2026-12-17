@@ -112,6 +112,10 @@ impl Store {
                     // Confirm surviving system installations before removing the user copy.
                     if self.system_copy_survives_removal(id) {
                         services::SYSTEM_COPY_REMAINS.reason
+                    } else if self.confirm_state.is_checked() {
+                        crate::i18n::label(
+                            "This permanently deletes the app’s saved settings, cache, and data in your home folder.",
+                        )
                     } else {
                         crate::i18n::label(
                             "Its settings and data in your home folder are kept, so \

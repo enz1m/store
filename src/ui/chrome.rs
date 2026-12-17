@@ -556,6 +556,16 @@ pub(crate) fn cancel_icon<'a>(
     )
 }
 
+/// Localized title for an operation failure alert or toast.
+pub(crate) fn operation_failed_title(kind: crate::model::OpKind, name: &str) -> String {
+    let template = match kind {
+        crate::model::OpKind::Install => "Couldn’t install {name}",
+        crate::model::OpKind::Update => "Couldn’t update {name}",
+        crate::model::OpKind::Uninstall => "Couldn’t remove {name}",
+    };
+    crate::i18n::format(crate::i18n::localizer(), template, &[("name", &name)])
+}
+
 /// What an action slot shows while the reducer owns an operation for that app.
 ///
 /// Running renders [`progress_action`], failure renders an alert carrying the
@@ -586,7 +596,7 @@ pub(crate) fn operation_slot<'a, Message: 'a>(
         return enzui_widgets::semantics_container::SemanticsContainer::leaf(
             chip,
             Semantics::new(Role::Alert)
-                .label(format!("{} {} failed", op.kind.verb(), op.name))
+                .label(operation_failed_title(op.kind, &op.name))
                 .description(error.clone()),
         )
         .into();

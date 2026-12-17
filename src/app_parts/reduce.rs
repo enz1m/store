@@ -14,7 +14,28 @@ impl Store {
 
     pub(crate) fn localized_update(&mut self, message: Message) -> Task<Message> {
         enzui_core::crash_report::observe(&message);
+        let route = self.route;
+        let category = self.browse_category.is_some();
+        let popup = self.search_popup_open;
+        let filters = self.filters;
         let task = self.update_routed(message);
+        if popup != self.search_popup_open
+            || (!self.search_popup_open && self.route != Route::Search)
+        {
+            self.search_debounce = None;
+        }
+        let changed_list = route != self.route
+            || category != self.browse_category.is_some()
+            || filters != self.filters
+            || (popup && !self.search_popup_open);
+        let task = if changed_list && !self.loading_catalog && !self.closing {
+            if !matches!(self.route, Route::Detail) {
+                self.row_icons.clear();
+            }
+            Task::batch([task, self.start_catalog_icons()])
+        } else {
+            task
+        };
         self.settle_discover_order();
         self.sync_projection();
         self.sync_shell_activity();
@@ -122,6 +143,15 @@ impl Store {
                 generation,
                 verification,
             } => self.batch1_verification_loaded(app_id, generation, verification),
+            Message::ScreenshotPreview(app_id, generation, shots) => {
+                if self.detail_read_is_current(&app_id, generation)
+                    && self.screenshot_load_state == ScreenshotLoadState::Loading
+                    && shots.len() > self.screenshots.len()
+                {
+                    self.screenshots = shots;
+                }
+                Task::none()
+            }
             Message::ScreenshotsLoaded {
                 app_id,
                 generation,
@@ -211,9 +241,15 @@ impl Store {
             }
 
             // ---- search --------------------------------------------------
-            Message::SearchInput(q) => self.batch2_search_input(q),
-            Message::SearchCleared => self.batch2_search_cleared(),
-            Message::SearchSubmitted => self.batch2_search_submitted(),
+            Message::SearchInput(q) => self.edit_search(q, false),
+            Message::SearchCleared => {
+                self.search_debounce = None;
+                self.batch2_search_cleared()
+            }
+            Message::SearchSubmitted => {
+                let rows = self.commit_search_edit(false);
+                Task::batch([rows, self.batch2_search_submitted()])
+            }
             Message::RecentSearchesSaved(settlement) => {
                 self.batch2_recent_searches_saved(settlement)
             }
@@ -289,8 +325,18 @@ impl Store {
             Message::RemotesReadTerminated { request, terminal } => {
                 self.batch4_remotes_read_terminated(request, terminal)
             }
+            Message::EnzimosListings(request, apps) => {
+                if self.enzimos_apps.is_empty() {
+                    self.batch3_enzimos_catalogue_loaded(request, Some(apps))
+                } else {
+                    Task::none()
+                }
+            }
             Message::EnzimosCatalogueLoaded { request, apps } => {
                 self.batch3_enzimos_catalogue_loaded(request, apps)
+            }
+            Message::SupportIndexLoaded { request, index } => {
+                self.batch3_support_index_loaded(request, index)
             }
 
             Message::CatalogCacheLoaded { generation, phase } => {
@@ -300,12 +346,30 @@ impl Store {
                 self.batch4_catalog_ingested(generation, load)
             }
             Message::CatalogIconsLoaded { generation, icons } => {
-                if generation == self.catalog_generation && !icons.is_empty() {
+                if generation != self.catalog_generation {
+                    return Task::none();
+                }
+                self.catalog_icons_task = None;
+                self.active_icons.clear();
+                if !icons.is_empty() {
                     self.catalog_index.apply_icons(&icons);
                     self.catalog = self.catalog_index.rails_catalogs();
-                    self.enrich_installed();
+                    if matches!(self.route, Route::Search | Route::Categories) {
+                        let key = projection::ProjectionKey::of(self);
+                        if let Some(rows) = self.projection.get_mut() {
+                            rows.refresh_icons(&self.catalog_index, key);
+                        }
+                    }
+                    for entry in &mut self.search_popup_results {
+                        if !entry.from_enzimos
+                            && let Some(icon) = icons.get(&entry.id)
+                        {
+                            entry.icon_image =
+                                Some(bounded_image::RenderImage::Remote(icon.clone()));
+                        }
+                    }
                 }
-                Task::none()
+                self.pump_icons()
             }
             Message::CatalogUnavailable { generation, busy } => {
                 self.batch4_catalog_unavailable(generation, busy)
@@ -335,14 +399,18 @@ impl Store {
                 self.search_popup_open = false;
                 Task::none()
             }
-            Message::SearchPopupInput(query) => {
-                self.search_query = query;
-                self.refresh_search_popup()
+            Message::SearchPopupInput(query) => self.edit_search(query, true),
+            Message::SearchSettled(revision) => {
+                if revision != self.search_revision {
+                    return Task::none();
+                }
+                self.commit_search_edit(self.search_popup_open)
             }
-            Message::SearchPopupShowAll => self.search_popup_show_all(),
-            Message::RowIconsLoaded(icons) => {
-                self.apply_row_icons(icons);
-                Task::none()
+            Message::SearchPopupShowAll => {
+                if let Some((query, _)) = self.search_debounce.take() {
+                    self.search_query = query;
+                }
+                self.search_popup_show_all()
             }
             Message::SearchScrolled(offset) => {
                 let geometry = self.search_scroll.clone();
@@ -395,6 +463,10 @@ impl Store {
             Message::RemoteAdded(generation, result) => {
                 self.batch5_remote_added(generation, result)
             }
+            Message::AddCatalogRemote(origin) => self.batch5_add_catalog_remote(origin),
+            Message::CatalogRemoteAdded(origin, result) => {
+                self.batch5_catalog_remote_added(origin, result)
+            }
             Message::RemoveRemoteRequested(name) => self.batch5_remove_remote_requested(name),
             Message::RemoveRemoteConfirmEvent(event) => {
                 self.batch5_remove_remote_confirm_event(event)
@@ -411,11 +483,20 @@ impl Store {
             Message::CloseRetry => self.batch5_close_retry(),
             Message::CloseKeepOpen => self.batch5_close_keep_open(),
             Message::Toast(event) => {
+                let action_id = match &event {
+                    enzui_widgets::toast_host::ToastEvent::Action(id, _) => Some(*id),
+                    _ => None,
+                };
                 if matches!(event, enzui_widgets::toast_host::ToastEvent::Tick(_)) {
                     // Disarm the delivered wake; the reconcile re-arms what remains.
                     self.toast_expiry = enzui_widgets::toast_host::ToastExpirySchedule::default();
                 }
-                self.toasts.update(event);
+                let acted = self.toasts.update(event);
+                if let Some(id) = action_id
+                    && acted.contains(&id)
+                {
+                    return self.retry_toasted_failure(id);
+                }
                 Task::none()
             }
             Message::DismissCloseFailure => {

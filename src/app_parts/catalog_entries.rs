@@ -34,7 +34,7 @@ impl Store {
             origin if origin == services::FLATHUB_REPOSITORY.origin => {
                 self.flathub_catalog_entry(app_id)
             }
-            origin if origin == services::ENZIMOS_REPOSITORY.origin => {
+            origin if origin == services::ENZIM_REPOSITORY.origin => {
                 self.enzimos_apps.iter().find(|entry| entry.id == app_id)
             }
             _ => None,
@@ -100,23 +100,7 @@ impl Store {
         self.catalog_error = load.error;
         self.enrich_installed();
 
-        // Pages outside the current three are retired — cached handle, retry
-        // queue and attempt generation — so the memory bound holds and a load
-        // still in flight for a dropped page cannot revive it.
-        let current = self.current_featured_ids();
-        self.featured_images
-            .retain(|app_id, _| current.iter().any(|id| id == app_id));
-        self.featured_generations
-            .retain(|app_id, _| current.iter().any(|id| id == app_id));
-        self.featured_deferred
-            .retain(|app_id| current.iter().any(|id| id == app_id));
-        if self
-            .featured_page
-            .as_ref()
-            .is_some_and(|page| !current.iter().any(|id| id == page.as_str()))
-        {
-            self.featured_page = None;
-        }
+        self.retire_stale_featured();
     }
 
     pub(crate) fn apply_catalog_load(&mut self, load: catalog::CatalogLoad) -> Task<Message> {
@@ -176,6 +160,9 @@ impl Store {
     // Cache loading and its network refresh share one supersession key.
     pub(crate) fn dispatch_catalog_ingest(&mut self, generation: u64) -> Task<Message> {
         self.catalog_icons_task = None;
+        self.active_icons.clear();
+        self.home_icons.clear();
+        self.row_icons.clear();
         self.loading_catalog = true;
         let cache = self.cache_cap();
         let source = std::sync::Arc::clone(&self.catalog_source);
@@ -193,25 +180,72 @@ impl Store {
         })
     }
 
-    pub(crate) fn dispatch_catalog_icons(
-        &mut self,
-        generation: u64,
-        index: &catalog::CatalogIndex,
-    ) -> Task<Message> {
-        let Some(cache) = self.cache_cap().filter(|_| !services::fixture_enabled()) else {
+    pub(crate) fn start_catalog_icons(&mut self) -> Task<Message> {
+        if self.search_popup_open {
+            return self.refresh_search_popup();
+        }
+        if self.cache_cap().is_none() || services::fixture_enabled() {
+            return Task::none();
+        }
+        if self.route == Route::Discover
+            || (self.route == Route::Categories && self.browse_category.is_none())
+        {
+            self.home_icons = startup_load::visible_icon_entries(&self.catalog_index)
+                .into_iter()
+                .map(|e| e.id)
+                .collect();
+        }
+        let geometry = match self.route {
+            Route::Search => self.search_scroll.clone(),
+            Route::Categories if self.browse_category.is_some() => self.category_scroll.clone(),
+            _ => return self.pump_icons(),
+        };
+        self.fetch_visible_row_icons(&geometry)
+    }
+
+    // Only one batch may occupy the catalogue worker. A newer viewport replaces
+    // pending rows and takes priority over background previews.
+    pub(crate) fn pump_icons(&mut self) -> Task<Message> {
+        if self.catalog_icons_task.is_some() || self.loading_catalog || self.closing {
+            return Task::none();
+        }
+        let Some(cache) = self.cache_cap() else {
             return Task::none();
         };
-        let entries = startup_load::visible_icon_entries(index);
+        let mut entries = Vec::new();
+        let previews = !self.search_popup_open
+            && (self.route == Route::Discover
+                || (self.route == Route::Categories && self.browse_category.is_none()));
+        while entries.len() < 4 {
+            let Some(id) = self.row_icons.pop_front().or_else(|| {
+                if previews {
+                    self.home_icons.pop_front()
+                } else {
+                    None
+                }
+            }) else {
+                break;
+            };
+            if let Some(entry) = self.catalog_index.entry(&id)
+                && entry.icon_image.is_none()
+                && !entry.icon_url.is_empty()
+                && !self.active_icons.contains(&id)
+            {
+                self.active_icons.push(id);
+                entries.push(entry.clone());
+            }
+        }
+        if entries.is_empty() {
+            return Task::none();
+        }
+        let generation = self.catalog_generation;
         let task = self.catalog_owner.submit(generation, move |ctx| {
             services::cache_icons_for(cache.icons(), &entries, &|| ctx.is_cancelled())
         });
         let (task, handle) = Task::future(async move {
-            task.await
-                .into_result()
-                .ok()
-                .map(|icons| Message::CatalogIconsLoaded { generation, icons })
+            let icons = task.await.into_result().unwrap_or_default();
+            Message::CatalogIconsLoaded { generation, icons }
         })
-        .and_then(Task::done)
         .abortable();
         self.catalog_icons_task = Some(handle.abort_on_drop());
         task
@@ -234,18 +268,41 @@ impl Store {
             .enzimos_apps
             .iter()
             .chain(self.installed.iter().filter(|entry| entry.from_enzimos))
-            .chain(self.catalog_index.entries())
-            .chain(self.catalog.popular.iter())
-            .chain(self.catalog.trending.iter())
-            .chain(self.catalog.new.iter())
-            .chain(self.catalog.updated.iter())
-            .chain(self.installed.iter())
         {
             if seen.insert(e.id.as_str()) {
                 out.push(e);
             }
         }
+        // The index is already unique. Only track the small set of overrides.
+        out.extend(
+            self.catalog_index
+                .entries()
+                .iter()
+                .filter(|e| !seen.contains(e.id.as_str())),
+        );
+        for e in self
+            .catalog
+            .popular
+            .iter()
+            .chain(self.catalog.trending.iter())
+            .chain(self.catalog.new.iter())
+            .chain(self.catalog.updated.iter())
+            .chain(self.installed.iter())
+        {
+            if self.catalog_index.entry(&e.id).is_none() && seen.insert(e.id.as_str()) {
+                out.push(e);
+            }
+        }
         out
+    }
+
+    // Whether the shown catalogue was fetched by a settled refresh and only its
+    // repository summary is outstanding, rather than a saved copy shown after a
+    // failure. A refresh in flight clears the error before it has a result.
+    pub(crate) fn catalog_summary_only_pending(&self) -> bool {
+        !self.loading_catalog
+            && self.catalog_error.is_none()
+            && self.catalog_index.extra_data_pending()
     }
 
     // How old the shown catalogue is, in whole hours, for the stale banner.

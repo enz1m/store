@@ -2,7 +2,7 @@
 
 use super::*;
 
-const LOCAL_ID: &str = "org.enzui.PermissionsQA";
+const LOCAL_ID: &str = "dev.enzim.PermissionsQA";
 const LOCAL_NAME: &str = "PermissionsQA";
 const LOCAL_REMOTE: &str = "enzui-permissions-qa";
 const LOCAL_URL: &str = "file:///home/user/qa/permissions-repo";

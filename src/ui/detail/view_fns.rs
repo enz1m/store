@@ -637,13 +637,25 @@ fn header_actions<'a>(
             super::super::chrome::ChipTone::Success,
         ));
     } else {
-        match install_authorization.refusal() {
+        let prepare = store.can_prepare_enzimos_install(app_id);
+        if install_authorization.refusal() == Some(crate::services::SYSTEM_REMOTE_ONLY)
+            && let Some(error) = store.catalog_remote_error.as_deref()
+        {
+            notes.push(
+                enz_text(error.to_owned())
+                    .size(TextSize::Caption)
+                    .tone(TextTone::Danger)
+                    .into(),
+            );
+        }
+        match install_authorization.refusal().filter(|_| !prepare) {
             None => buttons.push(
                 enz_button(
                     crate::i18n::label("Install"),
                     Message::InstallRequested(app_id.to_owned(), name.to_owned()),
                 )
                 .kind(ButtonKind::Accent)
+                .enabled(!prepare || store.catalog_remote_adding.is_none())
                 .size(ButtonSize::Md)
                 .min_width(PRIMARY_ACTION_MIN_WIDTH)
                 .id(iced::advanced::widget::Id::from(format!(
@@ -656,7 +668,34 @@ fn header_actions<'a>(
                 ))
                 .into_element(),
             ),
-            Some(refusal) => notes.push(super::super::library::refusal_chip(refusal)),
+            Some(refusal) => {
+                if refusal == crate::services::SYSTEM_REMOTE_ONLY
+                    && let Some(origin) =
+                        store
+                            .app_entry(app_id)
+                            .map(|entry| entry.origin)
+                            .filter(|origin| {
+                                crate::services::known_catalog_repository(origin).is_some()
+                            })
+                {
+                    let busy = store.catalog_remote_adding.is_some();
+                    buttons.push(
+                        enz_button(
+                            crate::i18n::label("Add repository"),
+                            Message::AddCatalogRemote(origin),
+                        )
+                        .kind(ButtonKind::Secondary)
+                        .size(ButtonSize::Md)
+                        .min_width(PRIMARY_ACTION_MIN_WIDTH)
+                        .enabled(!busy)
+                        .id(iced::advanced::widget::Id::from(format!(
+                            "store-detail-add-repository:{app_id}"
+                        )))
+                        .into_element(),
+                    );
+                }
+                notes.push(super::super::library::refusal_chip(refusal));
+            }
         }
     }
 

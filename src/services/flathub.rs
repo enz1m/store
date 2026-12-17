@@ -3,6 +3,7 @@ include!("flathub/verification.rs");
 include!("flathub/ratings.rs");
 include!("flathub/detail_types.rs");
 include!("flathub/license.rs");
+include!("flathub/repo_summary.rs");
 include!("flathub/oars.rs");
 include!("flathub/status_fetch.rs");
 include!("flathub/detail_fetch.rs");
@@ -146,6 +147,16 @@ fn run_metadata_transport(
     cancellation: &dyn Fn() -> bool,
     transport: &dyn MetadataTransport,
 ) -> Result<String, HttpFetchError> {
+    let body = run_metadata_transport_bytes(url, route, cancellation, transport)?;
+    String::from_utf8(body).map_err(|_| HttpFetchError::InvalidUtf8)
+}
+
+fn run_metadata_transport_bytes(
+    url: &str,
+    route: MetadataRoute,
+    cancellation: &dyn Fn() -> bool,
+    transport: &dyn MetadataTransport,
+) -> Result<Vec<u8>, HttpFetchError> {
     if cancellation() {
         return Err(HttpFetchError::Cancelled);
     }
@@ -164,7 +175,7 @@ fn run_metadata_transport(
             received: response.body.len(),
         });
     }
-    String::from_utf8(response.body).map_err(|_| HttpFetchError::InvalidUtf8)
+    Ok(response.body)
 }
 
 fn run_metadata_cancellable(
@@ -366,6 +377,19 @@ pub(crate) fn http_get_cancellable(
     )
 }
 
+/// GET one file of Flathub's repository summary.
+pub(crate) fn repo_summary_get_cancellable(
+    url: &str,
+    is_cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<u8>, HttpFetchError> {
+    run_metadata_transport_bytes(
+        url,
+        MetadataRoute::RepoSummary,
+        is_cancelled,
+        &FrameworkMetadataTransport,
+    )
+}
+
 /// Convert a Flathub collection hit into an `AppEntry`.
 ///
 /// Invalid external IDs are dropped here, before they can enter the catalogue
@@ -390,6 +414,7 @@ pub(crate) fn hit_to_entry(hit: &FlathubCollectionHit) -> Option<AppEntry> {
         publisher: hit.developer_name.clone(),
         origin: "flathub".to_owned(),
         verified: hit.verification_verified,
+        license: hit.project_license.clone(),
         downloads: hit.installs_last_month,
         icon_url: hit.icon.clone(),
         // Normalise main-category to lowercase so filters can match on
@@ -458,6 +483,7 @@ pub(crate) fn cache_screenshot_records_at(
     app_id: &str,
     generation: u64,
     records: &[FlathubScreenshot],
+    mut preview: impl FnMut(&[Screenshot]),
     is_cancelled: &dyn Fn() -> bool,
 ) -> ScreenshotFetchResult {
     if records.is_empty() {
@@ -491,6 +517,13 @@ pub(crate) fn cache_screenshot_records_at(
             }
             ScreenshotOutcome::Missing => missing = true,
             ScreenshotOutcome::Cancelled => return ScreenshotFetchResult::Cancelled,
+        }
+        // Keep stale labels on the terminal result. Only publish fresh prefixes.
+        if !cached_stale
+            && !shots.is_empty()
+            && shots.len() < records.len().min(MAX_DETAIL_SCREENSHOTS)
+        {
+            preview(&shots);
         }
     }
     if shots.is_empty() {

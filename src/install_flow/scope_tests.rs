@@ -1,6 +1,7 @@
 //! Install scope and refusal: unmutable rows, updates by scope, and authorization.
 
 use super::*;
+use crate::services::ENZIM_REPOSITORY;
 
 // **The hermeticity gate.** A store built in a test spawns a program that
 // cannot exist, so no reducer test can reach the host's Flatpak installation
@@ -201,5 +202,137 @@ fn update_all_starts_only_the_scopes_this_build_can_authorize() {
             .map(|(id, _)| id.as_str())
             .collect::<Vec<_>>(),
         ["org.test.SystemApp"]
+    );
+}
+
+// A known catalogue set up only system-wide is not a dead end: the detail page
+// offers to add it for the user, once at a time, and a success re-reads the
+// repositories that decide what may be installed.
+#[test]
+fn a_system_only_catalogue_offers_to_add_the_repository_for_the_user() {
+    let mut store = browse_store();
+    with_repositories(
+        &mut store,
+        RemoteLoad::Loaded,
+        vec![remote("flathub", "system")],
+    );
+    let _ = store.update(Message::OpenAppDetail("org.test.Hero".into()));
+    let detail = nodes(&store);
+    assert_eq!(
+        role_count(&detail, Role::Button, "Add repository"),
+        1,
+        "labels: {:?}",
+        labels(&detail)
+    );
+    assert_eq!(role_count(&detail, Role::Button, "Install HeroApp"), 0);
+
+    let _ = store.update(Message::AddCatalogRemote("flathub".into()));
+    assert_eq!(store.catalog_remote_adding.as_deref(), Some("flathub"));
+    // A second press while the first runs starts nothing new.
+    let _ = store.update(Message::AddCatalogRemote("flathub".into()));
+    assert_eq!(store.catalog_remote_adding.as_deref(), Some("flathub"));
+
+    let _ = store.update(Message::CatalogRemoteAdded(
+        "flathub".into(),
+        Err("Could not add flathub: refused".into()),
+    ));
+    assert_eq!(store.catalog_remote_adding, None);
+    assert_eq!(
+        store.catalog_remote_error.as_deref(),
+        Some("Could not add flathub: refused")
+    );
+
+    let _ = store.update(Message::AddCatalogRemote("flathub".into()));
+    assert_eq!(
+        store.catalog_remote_error, None,
+        "a retry clears the old failure"
+    );
+    let before = store.remotes_read_request;
+    let _ = store.update(Message::CatalogRemoteAdded("flathub".into(), Ok(())));
+    assert_eq!(store.catalog_remote_adding, None);
+    assert!(
+        store.remotes_read_request > before,
+        "a successful add re-reads the repositories"
+    );
+
+    // Only known catalogues are offered; any other name is ignored.
+    let _ = store.update(Message::AddCatalogRemote("example".into()));
+    assert_eq!(store.catalog_remote_adding, None);
+}
+
+fn system_catalogue_detail() -> Store {
+    let mut store = browse_store();
+    store.installed_known = true;
+    store.enzimos_apps = vec![AppEntry {
+        origin: ENZIM_REPOSITORY.origin.into(),
+        from_enzimos: true,
+        ..app("org.test.Movie", "Movie")
+    }];
+    store.remotes_load = RemoteLoad::Loaded;
+    store.remotes = vec![RemoteInfo {
+        url: crate::services::ENZIM_REPOSITORY.url.into(),
+        ..remote(ENZIM_REPOSITORY.origin, "system")
+    }];
+    let _ = store.update(Message::OpenAppDetail("org.test.Movie".into()));
+    store
+}
+
+fn finish_catalogue_read(store: &mut Store) {
+    let mut remotes = store.remotes.clone();
+    remotes.push(RemoteInfo {
+        options: "user".into(),
+        ..remotes[0].clone()
+    });
+    let _ = store.batch3_owned_remotes_loaded(store.remotes_read_request, Ok(remotes));
+}
+
+#[test]
+fn install_prepares_the_user_catalogue_before_review() {
+    let mut store = system_catalogue_detail();
+    assert_eq!(role_count(&nodes(&store), Role::Button, "Install Movie"), 1);
+    let request = Message::InstallRequested("org.test.Movie".into(), "Movie".into());
+    let _ = store.update(request);
+    assert_eq!(store.catalog_remote_adding.as_deref(), Some(ENZIM_REPOSITORY.origin));
+    assert!(store.install_consent.is_none());
+    let _ = store.update(Message::CatalogRemoteAdded(ENZIM_REPOSITORY.origin.into(), Ok(())));
+    assert!(store.install_consent.is_none());
+    finish_catalogue_read(&mut store);
+    let review = store.install_consent.as_ref().unwrap();
+    assert_eq!(review.remote, ENZIM_REPOSITORY.origin);
+    assert!(!review.system);
+    assert!(store.operation_for("org.test.Movie").is_none());
+}
+
+#[test]
+fn catalogue_setup_respects_existing_deployments_and_user_choices() {
+    let mut store = system_catalogue_detail();
+    let id = "org.test.Movie";
+    store.remotes.push(remote(ENZIM_REPOSITORY.origin, "user"));
+    assert!(!store.can_prepare_enzimos_install(id));
+    store.remotes.pop();
+    let _ = store.update(Message::InstallRequested(id.into(), "Movie".into()));
+    let _ = store.update(Message::CatalogRemoteAdded(ENZIM_REPOSITORY.origin.into(), Ok(())));
+    store
+        .installed
+        .push(installed_in(id, "Movie", InstallScope::System, ENZIM_REPOSITORY.origin));
+    finish_catalogue_read(&mut store);
+    assert!(store.install_consent.is_none());
+    assert_eq!(store.installed_scope(id), InstallScope::System);
+}
+
+#[test]
+fn leaving_the_page_during_setup_does_not_open_a_late_review() {
+    let mut store = system_catalogue_detail();
+    let id = "org.test.Movie";
+    let _ = store.update(Message::InstallRequested(id.into(), "Movie".into()));
+    let _ = store.update(Message::Navigate(Route::Discover));
+    let _ = store.update(Message::OpenAppDetail(id.into()));
+    let _ = store.update(Message::CatalogRemoteAdded(ENZIM_REPOSITORY.origin.into(), Ok(())));
+    finish_catalogue_read(&mut store);
+    assert!(store.pending_catalog_install.is_none());
+    assert!(store.install_consent.is_none());
+    assert_eq!(
+        store.install_authorization(id),
+        Authorization::Allowed(MutationScope::USER)
     );
 }

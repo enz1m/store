@@ -98,7 +98,10 @@ impl Store {
 
     /// A featured app's brand colours (light, dark), once its banner loaded.
     pub(crate) fn featured_brand(&self, app_id: &str) -> Option<([u8; 3], [u8; 3])> {
-        self.featured_brands.get(app_id).copied()
+        self.featured_brands
+            .get(app_id)
+            .copied()
+            .or_else(|| featured_image::enzimos_brand(app_id))
     }
 
     /// Cached detail screenshots; empty while loading or when none are published.

@@ -103,11 +103,46 @@ fn fetch_detail_context_with_seams(
         Err(_) => ctx.metadata_state = DetailRouteState::Failed,
     }
     stop_if_cancelled!();
-    // A failed verification request remains unknown rather than becoming a negative verdict.
-    ctx.verification = fetch_publisher_verification(app_id, fixture, http, cancellation);
+    // Metadata, including end-of-life status, is resolved first. Overlap the
+    // independent publisher and statistics reads with size and ratings.
+    let publisher = || {
+        let verification = fetch_publisher_verification(app_id, fixture, http, cancellation);
+        let stats = (!cancellation.is_cancelled())
+            .then(|| fetch_app_stats_with_http(app_id, fixture, http, cancellation));
+        (verification, stats)
+    };
+    let (verification, stats) = std::thread::scope(|scope| {
+        let job = std::thread::Builder::new().spawn_scoped(scope, publisher);
+        if let Some((remote, scope)) = download_remote
+            && !cancellation.is_cancelled()
+            && let Ok(size) = fetch_download_size_for_remote_with_executor(
+                app_id, remote, scope, fixture, executor,
+            )
+        {
+            ctx.download_size = size;
+        }
+        if !cancellation.is_cancelled() {
+            (ctx.ratings, ctx.ratings_state) = rating_with_http(
+                cache,
+                app_id,
+                generation,
+                RATINGS_CACHE_TTL_SECS,
+                fixture,
+                http,
+                cancellation,
+            );
+        }
+        match job {
+            Ok(job) => job
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+            Err(_) => publisher(),
+        }
+    });
     stop_if_cancelled!();
-    match fetch_app_stats_with_http(app_id, fixture, http, cancellation) {
-        Ok(stats) => {
+    ctx.verification = verification;
+    match stats {
+        Some(Ok(stats)) => {
             ctx.installs_last_month = stats.installs_last_month;
             ctx.stats_state = if stats.installs_last_month == 0 {
                 DetailRouteState::KnownEmpty
@@ -115,37 +150,10 @@ fn fetch_detail_context_with_seams(
                 DetailRouteState::Known
             };
         }
-        Err(_) => ctx.stats_state = DetailRouteState::Failed,
+        Some(Err(_)) | None => ctx.stats_state = DetailRouteState::Failed,
     }
 
-    // Download size: try `flatpak remote-info --show-commit` to get
-    // the pre-install download size. This works even for uninstalled apps.
-    stop_if_cancelled!();
-    if let Some((remote, scope)) = download_remote
-        && let Ok(size) =
-            fetch_download_size_for_remote_with_executor(app_id, remote, scope, fixture, executor)
-    {
-        ctx.download_size = size;
-    }
-
-    // Last updated: use the newest release timestamp.
     ctx.last_updated = newest_release_date(&ctx.releases);
-
-    // The ODRS endpoint returns a table for all apps, but only this request's
-    // bounded, identity-keyed histogram is retained on disk.
-    stop_if_cancelled!();
-    let (ratings, ratings_state) = rating_with_http(
-        cache,
-        app_id,
-        generation,
-        RATINGS_CACHE_TTL_SECS,
-        fixture,
-        http,
-        cancellation,
-    );
-    ctx.ratings = ratings;
-    ctx.ratings_state = ratings_state;
-
     stop_if_cancelled!();
     ctx
 }

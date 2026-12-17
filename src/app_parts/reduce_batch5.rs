@@ -5,6 +5,81 @@ use super::*;
 use iced::Task;
 
 impl Store {
+    fn fresh_enzimos_app(&self, id: &str) -> bool {
+        self.installed_known
+            && !self.loading_installed
+            && !self.is_installed(id)
+            && !self.is_system_app(id)
+            && self.enzimos_apps.iter().any(|entry| entry.id == id)
+    }
+
+    pub(crate) fn can_prepare_enzimos_install(&self, id: &str) -> bool {
+        self.fresh_enzimos_app(id)
+            && self
+                .repository_answer()
+                .can_prepare(services::ENZIM_REPOSITORY.origin)
+    }
+
+    pub(crate) fn resume_catalog_install(&mut self) -> Task<Message> {
+        if self.catalog_remote_adding.is_none()
+            && let Some(pending) = self.pending_catalog_install.take()
+            && self.route == pending.route
+            && self.detail_generation == pending.generation
+            && self.fresh_enzimos_app(&pending.id)
+            && self
+                .install_remote(&pending.id)
+                .is_some_and(|remote| remote.name == services::ENZIM_REPOSITORY.origin)
+        {
+            return self.start_operation(pending.id, pending.name, OpKind::Install);
+        }
+        Task::none()
+    }
+
+    pub(crate) fn batch5_add_catalog_remote(&mut self, origin: String) -> Task<Message> {
+        if self.catalog_remote_adding.is_some()
+            || services::known_catalog_repository(&origin).is_none()
+        {
+            return Task::none();
+        }
+        self.catalog_remote_adding = Some(origin.clone());
+        self.catalog_remote_error = None;
+        let key = self.remotes_read_request;
+        let task = self.read_owner.submit(key, {
+            let origin = origin.clone();
+            move |_ctx| services::add_catalog_remote_for_user(&origin)
+        });
+        let refused = origin.clone();
+        read_pool_task(
+            task,
+            move |result| Message::CatalogRemoteAdded(origin, result),
+            move |_error| {
+                Message::CatalogRemoteAdded(refused, Err(READ_POOL_REMOTE_REFUSAL.to_owned()))
+            },
+        )
+    }
+
+    pub(crate) fn batch5_catalog_remote_added(
+        &mut self,
+        origin: String,
+        result: Result<(), String>,
+    ) -> Task<Message> {
+        if self.catalog_remote_adding.as_deref() != Some(origin.as_str()) {
+            return Task::none();
+        }
+        self.catalog_remote_adding = None;
+        match result {
+            // The repository read decides what may be installed now.
+            Ok(()) => self.start_remotes_read(),
+            Err(error) => {
+                if self.pending_catalog_install.take().is_some() && self.route != Route::Detail {
+                    self.last_error = Some(error.clone());
+                }
+                self.catalog_remote_error = Some(error);
+                Task::none()
+            }
+        }
+    }
+
     pub(crate) fn batch5_add_remote_dialog_event(
         &mut self,
         event: enzui_widgets::modal_host::ModalHostEvent,

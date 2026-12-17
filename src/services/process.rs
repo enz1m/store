@@ -23,6 +23,8 @@ use enzui_services::process_transport::{
 
 use super::OperationCancellation;
 
+mod proxy;
+
 /// Interval between cancellation-flag observations while a helper runs.
 const BRIDGE_POLL_INTERVAL: Duration = Duration::from_millis(20);
 
@@ -37,6 +39,11 @@ pub(crate) const FLATPAK_ENV_ALLOWLIST: &[&str] = &[
     "HOME",
     "XDG_DATA_HOME",
     "FLATPAK_USER_DIR",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
+    "GIO_USE_PROXY_RESOLVER",
+    "GIO_USE_PORTALS",
     "XDG_DATA_DIRS",
     "XDG_CONFIG_HOME",
     "XDG_CACHE_HOME",
@@ -74,6 +81,9 @@ pub(crate) enum RouteFailure {
     /// The streaming transport worker thread could not be spawned, so no child
     /// was started.
     WorkerStartFailed,
+    /// The streaming helper made no progress within its stall window and was
+    /// cancelled and reaped cleanly.
+    Stalled,
     /// The transport returned a typed terminal failure.
     Transport(ProcessError),
     /// The streaming worker thread unwound; the transport itself never returns
@@ -181,6 +191,14 @@ pub(crate) fn build_request(
             request = request.env(*key, value);
         }
     }
+    if env_allowlist == FLATPAK_ENV_ALLOWLIST
+        && matches!(
+            args.first().map(String::as_str),
+            Some("remote-ls" | "remote-info" | "install" | "update")
+        )
+    {
+        request = with_proxy(request)?;
+    }
     if let Some(language) = language {
         request = request.env("LANG", language);
     }
@@ -190,6 +208,19 @@ pub(crate) fn build_request(
         request = request.env("LC_NUMERIC", "C");
     }
     Ok(request.current_dir(working_directory))
+}
+
+// The desktop publishes empty proxy and bypass values for automatic mode.
+// Off uses a wildcard bypass and manual mode supplies a concrete endpoint.
+pub(crate) fn with_proxy(mut request: ProcessRequest) -> Result<ProcessRequest, RouteFailure> {
+    if std::env::var("GIO_USE_PROXY_RESOLVER").as_deref() == Ok("portal")
+        && std::env::var("https_proxy").as_deref() == Ok("")
+        && std::env::var("no_proxy").as_deref() == Ok("")
+    {
+        let (endpoint, bypass) = proxy::automatic().ok_or(RouteFailure::Authority)?;
+        request = request.env("https_proxy", endpoint).env("no_proxy", bypass);
+    }
+    Ok(request)
 }
 
 // The owner-private directory the child runs in, from the framework runtime
@@ -256,6 +287,22 @@ pub(crate) fn run_owned_streaming(
     cancellation: &OperationCancellation,
     mut on_chunk: impl FnMut(ProcessOutputChunk),
 ) -> Result<ProcessOutput, RouteFailure> {
+    run_owned_streaming_with_stall(request, cancellation, None, |chunk| {
+        on_chunk(chunk);
+        false
+    })
+}
+
+// Run one helper while draining best-effort output chunks to `on_chunk` on the
+// calling thread. When `stall_timeout` is set, `on_chunk` reports whether the
+// chunk advanced progress; exceeding `stall_timeout` without progress cancels
+// and reaps the helper process group before returning `RouteFailure::Stalled`.
+pub(crate) fn run_owned_streaming_with_stall(
+    request: ProcessRequest,
+    cancellation: &OperationCancellation,
+    stall_timeout: Option<Duration>,
+    mut on_chunk: impl FnMut(ProcessOutputChunk) -> bool,
+) -> Result<ProcessOutput, RouteFailure> {
     let (sender, receiver) = sync_channel::<ProcessOutputChunk>(CHUNK_CHANNEL_CAPACITY);
     let token = CancelToken::new();
     if cancellation.is_cancelled_for_bridge() {
@@ -266,14 +313,26 @@ pub(crate) fn run_owned_streaming(
         .name("flatpak-stream-owner".into())
         .spawn(move || process_transport::run_streaming(request, &worker_token, sender))
         .map_err(|_| RouteFailure::WorkerStartFailed)?;
+    let mut last_progress = std::time::Instant::now();
+    let mut stalled = false;
     let drain = catch_unwind(AssertUnwindSafe(|| {
         loop {
             match receiver.recv_timeout(BRIDGE_POLL_INTERVAL) {
-                Ok(chunk) => on_chunk(chunk),
+                Ok(chunk) => {
+                    if on_chunk(chunk) {
+                        last_progress = std::time::Instant::now();
+                    }
+                }
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
             }
             if cancellation.is_cancelled_for_bridge() {
+                token.cancel(CancelCause::Cancelled);
+            } else if !stalled
+                && let Some(timeout) = stall_timeout
+                && last_progress.elapsed() >= timeout
+            {
+                stalled = true;
                 token.cancel(CancelCause::Cancelled);
             }
         }
@@ -286,7 +345,18 @@ pub(crate) fn run_owned_streaming(
         resume_unwind(payload);
     }
     match worker_result {
-        Ok(result) => result.map_err(RouteFailure::Transport),
+        Ok(Ok(output)) => Ok(output),
+        Ok(Err(error))
+            if stalled
+                && !cancellation.is_cancelled_for_bridge()
+                && matches!(
+                    error.kind(),
+                    process_transport::ProcessErrorKind::Cancelled(_)
+                ) =>
+        {
+            Err(RouteFailure::Stalled)
+        }
+        Ok(Err(error)) => Err(RouteFailure::Transport(error)),
         Err(_) => Err(RouteFailure::WorkerPanicked),
     }
 }

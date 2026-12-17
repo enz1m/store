@@ -145,6 +145,17 @@ pub(crate) struct CatalogPage {
     pub total_hits: u32,
 }
 
+/// What a repository summary says about extra-data downloads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ExtraDataSummary {
+    /// The source has no repository summary for this machine.
+    Unsupported,
+    /// The summary could not be fetched or read.
+    Unavailable,
+    /// The apps the summary lists and those that download extra data.
+    Read(crate::services::RepoSummaryApps),
+}
+
 /// Bulk catalogue transport; pages are 1-based and request accounting excludes per-app enrichment.
 pub(crate) trait CatalogSource: Send + Sync {
     // Fetch one page of the whole catalogue, `page` being 1-based.
@@ -164,6 +175,14 @@ pub(crate) trait CatalogSource: Send + Sync {
             return Err(crate::services::CANCELLED_SUMMARY.to_owned());
         }
         self.fetch_catalog_page(page, per_page)
+    }
+
+    // The repository summary's extra-data apps, with the requests spent.
+    fn fetch_extra_data_apps_cancellable(
+        &self,
+        _is_cancelled: &dyn Fn() -> bool,
+    ) -> (ExtraDataSummary, u32) {
+        (ExtraDataSummary::Unsupported, 0)
     }
 
     // Fetch a ranking rail while allowing the blocking owner to stop transport.
@@ -186,6 +205,7 @@ pub(crate) trait CatalogSource: Send + Sync {
 /// call in a loop.
 pub(crate) struct HttpCatalogSource {
     transport: Box<HttpTransport>,
+    repo_transport: Option<Box<RepoTransport>>,
 }
 
 /// The transport seam through which [`HttpCatalogSource`] issues metadata GETs.
@@ -196,11 +216,19 @@ type HttpTransport = dyn Fn(&str, &dyn Fn() -> bool) -> Result<String, crate::se
     + Send
     + Sync;
 
+/// The transport seam for the binary repository summary files.
+type RepoTransport = dyn Fn(&str, &dyn Fn() -> bool) -> Result<Vec<u8>, crate::services::HttpFetchError>
+    + Send
+    + Sync;
+
+const FLATHUB_REPO_URL: &str = "https://dl.flathub.org/repo";
+
 impl HttpCatalogSource {
     // The production source over Flathub's v2 collection endpoints.
     pub(crate) fn new() -> Self {
         Self {
             transport: Box::new(crate::services::http_get_cancellable),
+            repo_transport: Some(Box::new(crate::services::repo_summary_get_cancellable)),
         }
     }
 
@@ -214,7 +242,21 @@ impl HttpCatalogSource {
     ) -> Self {
         Self {
             transport: Box::new(move |url, _is_cancelled| transport(url)),
+            repo_transport: None,
         }
+    }
+
+    // Serve the repository summary files through `transport` as well.
+    #[cfg(test)]
+    pub(crate) fn with_repo_transport(
+        mut self,
+        transport: impl Fn(&str) -> Result<Vec<u8>, crate::services::HttpFetchError>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        self.repo_transport = Some(Box::new(move |url, _is_cancelled| transport(url)));
+        self
     }
 }
 
@@ -307,6 +349,47 @@ impl HttpCatalogSource {
         })
     }
 
+    fn fetch_extra_data_apps_with_cancel(
+        &self,
+        is_cancelled: &dyn Fn() -> bool,
+    ) -> (ExtraDataSummary, u32) {
+        let Some(get) = self.repo_transport.as_deref() else {
+            return (ExtraDataSummary::Unsupported, 0);
+        };
+        let Some(subset) = crate::services::repo_summary_subset() else {
+            return (ExtraDataSummary::Unsupported, 0);
+        };
+        let index = match get(&format!("{FLATHUB_REPO_URL}/summary.idx"), is_cancelled) {
+            Ok(index) => index,
+            Err(error) => {
+                log_http_diagnostic(&error);
+                return (ExtraDataSummary::Unavailable, 1);
+            }
+        };
+        let Some(checksum) = crate::services::summary_subset_checksum(&index, subset) else {
+            eprintln!("store: repository summary index is malformed");
+            return (ExtraDataSummary::Unavailable, 1);
+        };
+        let url = format!("{FLATHUB_REPO_URL}/summaries/{checksum}.gz");
+        let compressed = match get(&url, is_cancelled) {
+            Ok(compressed) => compressed,
+            Err(error) => {
+                log_http_diagnostic(&error);
+                return (ExtraDataSummary::Unavailable, 2);
+            }
+        };
+        let apps = crate::services::gunzip_repo_summary(&compressed)
+            .filter(|summary| crate::services::sha256_hex(summary) == checksum)
+            .and_then(|summary| crate::services::summary_apps(&summary));
+        match apps {
+            Some(apps) => (ExtraDataSummary::Read(apps), 2),
+            None => {
+                eprintln!("store: repository sub-summary is malformed");
+                (ExtraDataSummary::Unavailable, 2)
+            }
+        }
+    }
+
     fn fetch_rail_with_cancel(
         &self,
         kind: RailKind,
@@ -351,6 +434,13 @@ impl CatalogSource for HttpCatalogSource {
     ) -> Result<Vec<AppEntry>, String> {
         self.fetch_rail_with_cancel(kind, is_cancelled)
     }
+
+    fn fetch_extra_data_apps_cancellable(
+        &self,
+        is_cancelled: &dyn Fn() -> bool,
+    ) -> (ExtraDataSummary, u32) {
+        self.fetch_extra_data_apps_with_cancel(is_cancelled)
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -382,8 +472,18 @@ pub(crate) struct CatalogIndex {
     fetched_at: u64,
     /// `totalHits` the server reported, so a partial ingest is detectable.
     total_hits: u32,
+    /// The apps the last repository summary read marked as downloading
+    /// extra data; `None` until a summary has been read.
+    extra_data_apps: Option<std::collections::BTreeSet<String>>,
+    /// The repository summary failed at this ingest, so the index counts as
+    /// stale and the next load fetches again.
+    extra_data_pending: bool,
     #[serde(skip)]
     by_id: HashMap<String, usize>,
+    #[serde(skip)]
+    search: Vec<crate::model::SearchText>,
+    #[serde(skip)]
+    decoded: std::collections::VecDeque<usize>,
     #[serde(skip)]
     content_hash: u64,
 }
@@ -394,6 +494,8 @@ impl PartialEq for CatalogIndex {
             && self.rails == other.rails
             && self.fetched_at == other.fetched_at
             && self.total_hits == other.total_hits
+            && self.extra_data_apps == other.extra_data_apps
+            && self.extra_data_pending == other.extra_data_pending
     }
 }
 
@@ -437,10 +539,14 @@ impl CatalogIndex {
             })
             .collect();
         let mut index = Self {
+            decoded: Default::default(),
+            search: deduped.iter().map(crate::model::SearchText::new).collect(),
             entries: deduped,
             rails,
             fetched_at,
             total_hits,
+            extra_data_apps: None,
+            extra_data_pending: false,
             by_id,
             content_hash: 0,
         };
@@ -485,9 +591,17 @@ impl CatalogIndex {
                 true
             });
         }
+        self.decoded.clear();
+        self.search = entries.iter().map(crate::model::SearchText::new).collect();
         self.entries = entries;
         self.by_id = by_id;
         self.content_hash = crate::projection::hash_entries(&self.entries);
+    }
+
+    // A local or official listing may shadow an indexed ID with different text.
+    pub(crate) fn search_text(&self, entry: &AppEntry) -> Option<&crate::model::SearchText> {
+        let i = *self.by_id.get(&entry.id)?;
+        std::ptr::eq(&self.entries[i], entry).then(|| &self.search[i])
     }
 
     /// Every known app, once. The candidate set for search, Categories and
@@ -574,9 +688,41 @@ impl CatalogIndex {
         now.saturating_sub(self.fetched_at)
     }
 
-    /// Whether this index is older than `ttl_secs`.
+    /// Whether this index is older than `ttl_secs` or its repository summary
+    /// read failed.
     pub(crate) fn is_stale(&self, now: u64, ttl_secs: u64) -> bool {
-        self.age_secs(now) > ttl_secs
+        self.extra_data_pending || self.age_secs(now) > ttl_secs
+    }
+
+    /// Marks the apps a repository summary lists as downloading extra data.
+    pub(crate) fn set_extra_data_apps(&mut self, apps: std::collections::BTreeSet<String>) {
+        for entry in &mut self.entries {
+            entry.downloads_extra_data = apps.contains(&entry.id);
+        }
+        self.extra_data_apps = Some(apps);
+        self.content_hash = crate::projection::hash_entries(&self.entries);
+    }
+
+    /// The extra-data apps from the last repository summary read.
+    pub(crate) fn extra_data_apps(&self) -> Option<&std::collections::BTreeSet<String>> {
+        self.extra_data_apps.as_ref()
+    }
+
+    /// Whether this index's repository summary read failed.
+    pub(crate) fn extra_data_pending(&self) -> bool {
+        self.extra_data_pending
+    }
+
+    /// Keeps the last good extra-data marks of `previous` when this ingest
+    /// could not read the repository summary; the index stays pending.
+    pub(crate) fn carry_extra_data_from(&mut self, previous: &CatalogIndex) {
+        if !self.extra_data_pending {
+            return;
+        }
+        if let Some(apps) = previous.extra_data_apps() {
+            self.set_extra_data_apps(apps.clone());
+            self.extra_data_pending = true;
+        }
     }
 
     /// Merge bounded, decoded remote icons onto entries that lack one.
@@ -585,18 +731,29 @@ impl CatalogIndex {
         icons: &HashMap<String, crate::bounded_image::RemoteImage>,
     ) {
         let mut changed = false;
-        for entry in &mut self.entries {
-            if entry.icon_image.is_none()
-                && let Some(icon) = icons.get(&entry.id)
+        for (id, icon) in icons {
+            if let Some(&i) = self.by_id.get(id)
+                && self.entries[i].icon_image.is_none()
             {
-                entry.icon_image = Some(crate::bounded_image::RenderImage::Remote(icon.clone()));
+                if self.decoded.len() >= crate::startup_load::MAX_MEMORY_ICONS
+                    && let Some(old) = self.decoded.pop_front()
+                {
+                    self.entries[old].icon_image = None;
+                }
+                self.decoded.push_back(i);
+                self.entries[i].icon_image =
+                    Some(crate::bounded_image::RenderImage::Remote(icon.clone()));
                 changed = true;
             }
         }
-        // The hash keys the row projections: lists already projected from
-        // this index pick the new icons up only if it moves.
         if changed {
-            self.content_hash = crate::projection::hash_entries(&self.entries);
+            // An icon batch must invalidate older projections without rehashing
+            // every description on the UI thread.
+            use std::hash::{Hash, Hasher};
+            let mut hash = std::collections::hash_map::DefaultHasher::new();
+            self.content_hash.hash(&mut hash);
+            self.decoded.hash(&mut hash);
+            self.content_hash = hash.finish();
         }
     }
 }
@@ -618,7 +775,7 @@ impl enzui_core::persist::Persistable for CatalogIndex {
 }
 
 /// The catalogue cache beneath the validated cache root:
-/// `<cache-root>/store-app/catalog`.
+/// `<cache-root>/enzim-store/catalog`.
 ///
 /// Returns `None` when the cache tier is unavailable, in which case the app runs
 /// cacheless rather than re-deriving a path from the environment or writing
@@ -673,7 +830,7 @@ pub(crate) fn ingest(source: &dyn CatalogSource, now: u64) -> Result<IngestRepor
 pub(crate) fn ingest_cancellable(
     source: &dyn CatalogSource,
     now: u64,
-    is_cancelled: &dyn Fn() -> bool,
+    is_cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<IngestReport, IngestError> {
     let mut requests = 0u32;
     let mut entries: Vec<AppEntry> = Vec::new();
@@ -735,16 +892,36 @@ pub(crate) fn ingest_cancellable(
             .collect(),
     ));
 
-    for kind in RailKind::FETCHED {
-        if is_cancelled() {
-            return Err(IngestError {
-                message: crate::services::CANCELLED_SUMMARY.to_owned(),
-                requests,
+    if is_cancelled() {
+        return Err(IngestError {
+            message: crate::services::CANCELLED_SUMMARY.to_owned(),
+            requests,
+        });
+    }
+    // Only the three fixed ranking requests overlap the summary. Join before
+    // publication so cancellation and the complete-catalogue check still apply.
+    let (rankings, (extra_data, summary_requests)) = std::thread::scope(|scope| {
+        let jobs = RailKind::FETCHED.map(|kind| {
+            let job = std::thread::Builder::new().spawn_scoped(scope, move || {
+                source.fetch_rail_cancellable(kind, is_cancelled)
             });
-        }
-        requests += 1;
-        let rail = source
-            .fetch_rail_cancellable(kind, is_cancelled)
+            (kind, job)
+        });
+        let summary = source.fetch_extra_data_apps_cancellable(is_cancelled);
+        let rankings = jobs.map(|(kind, job)| {
+            let result = match job {
+                Ok(job) => job
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+                Err(_) => source.fetch_rail_cancellable(kind, is_cancelled),
+            };
+            (kind, result)
+        });
+        (rankings, summary)
+    });
+    requests += summary_requests + rankings.len() as u32;
+    for (kind, result) in rankings {
+        let rail = result
             .map_err(|message| IngestError { message, requests })?
             .into_iter()
             .take(RAIL_CAP)
@@ -756,10 +933,39 @@ pub(crate) fn ingest_cancellable(
         rails.push((kind, ids));
     }
 
-    Ok(IngestReport {
-        index: CatalogIndex::build(entries, rails, now, total_hits),
-        requests,
-    })
+    if is_cancelled() {
+        return Err(IngestError {
+            message: crate::services::CANCELLED_SUMMARY.to_owned(),
+            requests,
+        });
+    }
+
+    let mut index = CatalogIndex::build(entries, rails, now, total_hits);
+    match extra_data {
+        ExtraDataSummary::Unsupported => {}
+        ExtraDataSummary::Unavailable => index.extra_data_pending = true,
+        ExtraDataSummary::Read(apps) if lists_catalogue(&apps, &index) => {
+            index.set_extra_data_apps(apps.extra_data);
+        }
+        ExtraDataSummary::Read(_) => {
+            eprintln!("store: repository sub-summary omits most of the catalogue");
+            index.extra_data_pending = true;
+        }
+    }
+    Ok(IngestReport { index, requests })
+}
+
+// An architecture's summary omits only apps not built for it, so one that
+// lists fewer than three quarters of the catalogue is taken as incomplete.
+const SUMMARY_MIN_CATALOGUE_PERCENT: usize = 75;
+
+fn lists_catalogue(apps: &crate::services::RepoSummaryApps, index: &CatalogIndex) -> bool {
+    let listed = index
+        .entries()
+        .iter()
+        .filter(|entry| apps.listed.contains(&entry.id))
+        .count();
+    listed * 100 >= index.len() * SUMMARY_MIN_CATALOGUE_PERCENT
 }
 
 fn incomplete_ingest(requests: u32) -> IngestError {

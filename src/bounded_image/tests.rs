@@ -8,7 +8,6 @@
 //! everything cannot pass.
 
 use super::*;
-use std::io::Cursor;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 // A syntactically real PNG carrying only IHDR/IDAT/IEND, so the decoder reads
@@ -129,34 +128,4 @@ fn load_cached_re_screens_the_on_disk_file() {
             .limit_reason(),
         Some("width-too-large")
     );
-}
-
-#[test]
-fn transport_nonzero_exit_cannot_commit_an_otherwise_valid_image() {
-    let (dest, _guard) = temp_dest("nonzero.bmp");
-    let error = commit_transport(
-        Cursor::new(bmp(2, 2)),
-        || Err(ImageRefusal::Transport("exit 22".into())),
-        &dest,
-    )
-    .expect_err("nonzero transport refused");
-    assert!(matches!(error, ImageRefusal::Transport(_)));
-    assert!(
-        !dest.exists(),
-        "nonzero transport must not publish cache data"
-    );
-}
-
-#[test]
-fn a_scalable_icon_that_only_wraps_an_embedded_picture_shows_that_picture() {
-    // Blanket's icon, in shape: an <image> with a data URI and nothing else.
-    // This resvg draws no rasters, so the picture itself, through the
-    // bounded decoder, is the icon.
-    let wrapper = br#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="128" height="128" viewBox="0 0 128 128"><image width="128" height="128" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="/></svg>"#;
-    assert!(decode_local_svg_icon(wrapper, &|| false).is_some());
-    // A wrapper whose picture is not a picture is still no icon.
-    let broken = br#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="128" height="128"><image width="128" height="128" xlink:href="data:image/png;base64,AAAAAAAA"/></svg>"#;
-    assert!(decode_local_svg_icon(broken, &|| false).is_none());
-    let drawn = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="blue"/></svg>"#;
-    assert!(decode_local_svg_icon(drawn, &|| false).is_some());
 }

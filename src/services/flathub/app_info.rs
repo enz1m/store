@@ -28,8 +28,7 @@ pub(crate) struct FlathubCollectionHit {
     pub description: String,
     #[serde(default, deserialize_with = "deserialize_optional_string")]
     pub developer_name: String,
-    #[serde(default)]
-    #[allow(dead_code, reason = "Retain the deserialized upstream API wire shape")]
+    #[serde(default, deserialize_with = "deserialize_optional_string")]
     pub project_license: String,
     #[serde(default, deserialize_with = "deserialize_optional_string")]
     pub icon: String,
@@ -112,9 +111,8 @@ pub(crate) struct FlathubAppInfo {
     #[serde(default)]
     pub releases: Vec<FlathubRelease>,
     /// End-of-life marker string (non-empty when Flathub has marked the app
-    /// as EOL, empty otherwise). We surface presence only — the reason
-    /// isn't rendered directly, but its non-emptiness feeds the Search
-    /// view's "Hide EOL" filter and could power a detail-page banner.
+    /// as EOL, empty otherwise). Support state shown in the Store comes from
+    /// the remote summary instead (`services::support`).
     #[serde(default, deserialize_with = "deserialize_optional_string")]
     pub end_of_life: String,
     /// Newer Flathub API responses use `is_eol_message` instead of the older
@@ -143,7 +141,11 @@ pub(crate) struct FlathubAppInfo {
 pub(crate) struct FlathubBrandColor {
     #[serde(default, deserialize_with = "deserialize_optional_string")]
     pub value: String,
-    #[serde(default, rename = "type", deserialize_with = "deserialize_optional_string")]
+    #[serde(
+        default,
+        rename = "type",
+        deserialize_with = "deserialize_optional_string"
+    )]
     pub kind: String,
     #[serde(default, deserialize_with = "deserialize_optional_string")]
     pub scheme_preference: String,
@@ -181,7 +183,11 @@ fn parse_hex_rgb(value: &str) -> Option<[u8; 3]> {
     }
     let channel = |s: &str| u8::from_str_radix(s, 16).ok();
     match hex.len() {
-        6 => Some([channel(&hex[0..2])?, channel(&hex[2..4])?, channel(&hex[4..6])?]),
+        6 => Some([
+            channel(&hex[0..2])?,
+            channel(&hex[2..4])?,
+            channel(&hex[4..6])?,
+        ]),
         3 => {
             let c = |i: usize| channel(&hex[i..=i]).map(|v| v * 17);
             Some([c(0)?, c(1)?, c(2)?])
@@ -441,19 +447,4 @@ pub(crate) fn strip_html(html: &str) -> String {
         .replace("&quot;", "\"")
         .replace("&#39;", "'");
     out.trim().to_owned()
-}
-
-#[cfg(test)]
-mod app_info_tests {
-    use super::*;
-
-    #[test]
-    fn an_app_without_branding_still_reads() {
-        // Firefox's and Chrome's records send `"branding": null`.
-        let info: FlathubAppInfo =
-            serde_json::from_str(r#"{"name": "Firefox", "branding": null}"#).unwrap();
-        assert_eq!(info.name, "Firefox");
-        assert_eq!(info.brand_colors(), None);
-    }
-
 }

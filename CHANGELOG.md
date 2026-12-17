@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.1.25 — 2026-12-15
+
+- The app ID is now dev.enzim.Store.
+
+## 0.1.24 — 2026-12-12
+
+- Installing an enzimOS app sets up the app repository for your account when the system has only its own copy, and downloads, updates and permission reviews follow the desktop proxy settings. Library shows that updates are still being checked instead of listing apps as up to date.
+
+## 0.1.23 — 2026-12-12
+
+- Home and search load faster with fewer repeated requests, interrupted downloads resume, and retrying an install asks for approval again. Scrolling long lists reuses the rows already on screen, software rendering skips hidden work, and keyboard focus stays visible on selected rows and highlighted cards.
+
+## 0.1.22 — 2026-12-12
+
+- Opens faster and uses less memory.
+
+## 0.1.21 — 2026-12-11
+
+- An app's support state comes from its repository: Supported, End of life (with a link to the app that replaces it, when named), or Unknown. Hide EOL hides only apps their repository marks as end of life. When Flathub or enzimOS Apps is set up only system-wide, as for a newly added account, the app page offers Add repository, which sets it up for your account so apps can be installed.
+
+## 0.1.20 — 2026-12-10
+
+- The catalogue refresh banner uses the info tone. The Library pages shown when the installed apps or the repositories cannot be read are translated.
+
+## 0.1.19 — 2026-12-09
+
+- The page shown when no catalogue has been saved and Flathub cannot be reached is translated, along with the reason it gives.
+
+## 0.1.18 — 2026-12-09
+
+- Discover explains when only the Open source filter details could not be refreshed instead of claiming a saved copy, and the saved-catalogue notice is translated. Outside enzimOS, background app updates stay off until you turn them on in Store.
+
+## 0.1.17 — 2026-12-09
+
+- Discover now lists hundreds more Flathub apps, including those with dashes in their IDs, such as LibreWolf. The open-source filter checks licenses more strictly and leaves out apps that download proprietary components at install.
+
+## 0.1.16 — 2026-12-09
+
+- Discover opens with a banner featuring enzimOS apps that you can browse using the keyboard. The open-source filter uses each app’s published license.
+
+## 0.1.15 — 2026-12-07
+
+- When you remove an app, you can now choose to delete its data too. Stalled installs are detected and can be retried, and slow downloads are no longer cut off.
+
 ## 0.1.12 — 2026-12-02
 
 - Search matches more uppercase and lowercase variants in international app names.

@@ -5,18 +5,6 @@ use super::*;
 use iced::Task;
 
 impl Store {
-    /// Category counts over unique catalogue and installed app IDs, keyed lowercase.
-    pub(crate) fn category_counts(&self) -> std::collections::HashMap<String, usize> {
-        let mut counts = std::collections::HashMap::new();
-
-        for e in self.catalog_candidates() {
-            if !e.category.is_empty() {
-                *counts.entry(e.category.to_ascii_lowercase()).or_insert(0) += 1;
-            }
-        }
-        counts
-    }
-
     // Per-app HTTP lookups are restricted to IDs already present in the public catalogue.
     pub(crate) fn detail_metadata_allowed(
         &self,
@@ -41,7 +29,7 @@ impl Store {
 
     pub(crate) fn detail_from_enzimos(&self, app_id: &str) -> bool {
         if self.detail_install_scope == services::InstallScope::Unknown {
-            return self.detail_origin == services::ENZIMOS_REPOSITORY.origin
+            return self.detail_origin == services::ENZIM_REPOSITORY.origin
                 && self.enzimos_apps.iter().any(|entry| entry.id == app_id);
         }
         from_enzimos_remote(
@@ -210,8 +198,8 @@ impl Store {
                 .detail_entry(&app_id)
                 .is_none_or(|entry| entry.icon_image.is_none())
         {
-            let entry = self.flathub_catalog_entry(&app_id).cloned();
-            self.fetch_row_icons(entry.into_iter().collect())
+            self.row_icons = [app_id.clone()].into();
+            self.pump_icons()
         } else {
             Task::none()
         };
@@ -331,6 +319,6 @@ fn from_enzimos_remote(
     scope: &services::InstallScope,
 ) -> bool {
     remotes.iter().any(|remote| {
-        services::deployment_matches_catalog(remote, name, scope, services::ENZIMOS_REPOSITORY)
+        services::deployment_matches_catalog(remote, name, scope, services::ENZIM_REPOSITORY)
     })
 }

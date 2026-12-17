@@ -1,0 +1,7 @@
+[Flatpak Repo]
+Title=enzimOS Mobile Apps
+Comment=Apps from the enzimOS project
+Url=https://mobile-flatpak.enzim.dev/repo/
+CollectionID=org.enzimos.MobileApps
+DefaultBranch=alpha
+GPGKey=mDMEaxIqfxYJKwYBBAHaRw8BAQdAti7vxDFmJqdezxrQxLziKNpNUN/U2LREd5PLqh8IIJu0OmVuemltT1MgTW9iaWxlIGZsYXRwYWsgUmVsZWFzZXMgPG1vYmlsZS1mbGF0cGFrQGVuemltLmRldj6IkAQTFgoAOBYhBPoYJx2wFRxJQEuXX8/FYNWigloiBQJrEip/AhsDBQsJCAcCBhUKCQgLAgQWAgMBAh4BAheAAAoJEM/FYNWigloijDEA/2zCdstvjV5OBD0DgF0v3oQ/SqpxYanfEscgoiRwqP0pAP4zjqNlsrXiQej4IS0Dm9R9eKhb0I6Bx/60ppMLxFOpCA==
