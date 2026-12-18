@@ -2,6 +2,8 @@
 
 Discover, install and update desktop applications from your Flatpak repositories. Built with [enzUI](https://github.com/enz1m/enzui).
 
+[Store on enzim.dev](https://enzim.dev/apps/store)
+
 <table>
   <tr>
     <td align="center"><a href="docs/screenshots/basic-light.png"><img src="docs/screenshots/basic-light.png" width="200" alt="Store — Discover · light"></a><br><sub>Discover · light</sub></td>
