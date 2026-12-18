@@ -397,7 +397,7 @@ fn automatic_setup_skips_a_changed_key_and_uses_the_packaged_definition() {
     let dir = crate::test_scratch::path("official-catalogue");
     std::fs::create_dir_all(&dir).unwrap();
     let changed = dir.join("changed.flatpakrepo");
-    let definition = Path::new("tests/fixtures/enzimos-mobile.flatpakrepo");
+    let definition = Path::new("tests/fixtures/enzim-mobile.flatpakrepo");
     let text = std::fs::read_to_string(definition).unwrap();
     std::fs::write(&changed, text.replace("GPGKey=", "GPGKey=AAAA")).unwrap();
     assert_eq!(
@@ -410,11 +410,11 @@ fn automatic_setup_skips_a_changed_key_and_uses_the_packaged_definition() {
     )));
     let executor = CatalogAddExecutor {
         calls: Default::default(),
-        listing: "enzimos-mobile\tenzimOS Mobile Apps\thttps://mobile-flatpak.enzim.dev/repo/\tuser\n",
+        listing: "enzim-mobile\tenzim Mobile Apps\thttps://mobile-flatpak.enzim.dev/repo/\tuser\n",
     };
     add_catalog_remote_with(&executor, ENZIM_REPOSITORY, definition).unwrap();
     assert_eq!(
         executor.calls.lock().unwrap()[0],
-        "remote-add --user --if-not-exists --from --no-follow_redirect --no-authenticator-install -- enzimos-mobile tests/fixtures/enzimos-mobile.flatpakrepo"
+        "remote-add --user --if-not-exists --from --no-follow_redirect --no-authenticator-install -- enzim-mobile tests/fixtures/enzim-mobile.flatpakrepo"
     );
 }

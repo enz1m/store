@@ -288,7 +288,7 @@ fn catalog_descriptor_paths(origin: &str) -> Vec<PathBuf> {
     [
         "/usr/share/enzimos",
         // Mobile: where the phone installer puts it
-        "/usr/local/share/enzui",
+        "/usr/local/share/enzimos-mobile",
         "/etc/flatpak/remotes.d",
         "/usr/share/flatpak/remotes.d",
     ]
@@ -323,7 +323,7 @@ pub(crate) fn catalog_descriptor(
         if repository == ENZIM_REPOSITORY {
             use sha2::{Digest, Sha256};
             if format!("{:x}", Sha256::digest(text.as_bytes()))
-                != "58f28ca3a448853745c2463d45cec0a7022670d6eec3e06928805b495deaa135"
+                != "dff17a049f84d48143490544371ac3639519b1a4ec9e862ea06ab424d3523dc7"
             {
                 return None;
             }
