@@ -2,6 +2,7 @@
 
 #![deny(unconditional_recursion)]
 
+mod about;
 mod i18n;
 
 mod bounded_image;
@@ -275,6 +276,9 @@ impl Store {
     }
 
     fn view(&self) -> Element<'_, Message> {
+        crate::about::INFO.host(self.about_open, self.main_view(), Message::AppAbout)
+    }
+    fn main_view(&self) -> Element<'_, Message> {
         i18n::localizer().view(|| {
             // Toast semantics stay outside the page's inert modal backgrounds.
             enzui_widgets::toast_host::enz_toast_layer(

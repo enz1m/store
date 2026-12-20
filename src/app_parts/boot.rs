@@ -210,6 +210,7 @@ impl Store {
             catalog_cache_load_error: None,
             recently_uninstalled: Vec::new(),
             search_query: boot_query,
+            about_open: false,
             titlebar_overflow_open: false,
             library_query: String::new(),
             recent_searches,

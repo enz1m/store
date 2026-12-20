@@ -116,7 +116,8 @@ impl Store {
 
     // Modal hosts own Tab traversal; the outer ring must not move focus a second time.
     pub(crate) fn a_modal_is_open(&self) -> bool {
-        self.install_consent.is_some()
+        self.about_open
+            || self.install_consent.is_some()
             || self.pending_uninstall.is_some()
             || self.pending_remote_removal.is_some()
             || self.permissions_dialog_open

@@ -452,6 +452,9 @@ pub(crate) fn titlebar(store: &crate::Store, width: f32) -> Element<'_, Message>
             &NavActivity::of(store),
         ));
     }
+    actions.push(crate::about::INFO.action(Message::AppAbout(
+        enzui_widgets::about_dialog::AboutAction::Show,
+    )));
     bar.actions(
         actions,
         Message::TitlebarOverflow(!store.titlebar_overflow_open),
