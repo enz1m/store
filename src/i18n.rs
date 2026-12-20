@@ -13,7 +13,9 @@ fn catalog() -> Catalog {
             let mut builder = CatalogBuilder::new();
             for (locale, resource) in EMBEDDED_LOCALES {
                 if locale == "en-US" {
-                    builder.add_resource(locale, resource).expect("valid English catalog");
+                    builder
+                        .add_resource(locale, resource)
+                        .expect("valid English catalog");
                 } else if let Err(error) = builder.add_resource(locale, resource) {
                     eprintln!("warning: skipping invalid locale {locale:?}: {error}");
                 }
