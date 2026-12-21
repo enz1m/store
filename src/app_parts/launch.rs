@@ -2,8 +2,9 @@ use super::*;
 
 impl Store {
     pub(crate) fn launch_installed(&mut self, app_id: String) -> Task<Message> {
+        let system_app = self.is_system_app(&app_id);
         if self.launching_app.is_some()
-            || !self.is_installed(&app_id)
+            || (!self.is_installed(&app_id) && !system_app)
             || self
                 .operation_for(&app_id)
                 .is_some_and(|op| !op.finished && op.error.is_none())
@@ -11,7 +12,7 @@ impl Store {
             return Task::none();
         }
         let scope = self.installed_scope(&app_id);
-        if scope == services::InstallScope::Unknown {
+        if !system_app && scope == services::InstallScope::Unknown {
             return Task::none();
         }
         let Some(request) = self.allocate_owned_read_request() else {
@@ -22,7 +23,11 @@ impl Store {
         let failed_app = app_id.clone();
         let work = self.read_owner.submit(request, move |context| {
             let cancel = services::OperationCancellation::default().with_blocking_context(context);
-            services::launch_installed(&target, &scope, &cancel)
+            if system_app {
+                services::launch_system_app(&target, &cancel)
+            } else {
+                services::launch_installed(&target, &scope, &cancel)
+            }
         });
         read_pool_task(
             work,

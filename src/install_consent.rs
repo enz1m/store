@@ -486,7 +486,7 @@ const REVIEW_ROW_LIMIT: usize = 64;
 pub(crate) fn restrictions(plan: &Value, app_id: &str) -> Vec<Restriction> {
     use crate::ui::detail::{
         PermissionItem, describe_bus_name, describe_device, describe_environment, describe_feature,
-        describe_filesystem, describe_shared, describe_socket,
+        describe_filesystem_for_app, describe_shared, describe_socket,
     };
     let Some(operation) = app_operation(plan, app_id) else {
         return Vec::new();
@@ -526,7 +526,7 @@ pub(crate) fn restrictions(plan: &Value, app_id: &str) -> Vec<Restriction> {
                 "shared" => (ReviewGroup::DisplayAndSound, describe_shared(value)),
                 "sockets" => (ReviewGroup::DisplayAndSound, describe_socket(value)),
                 "devices" => (ReviewGroup::Devices, describe_device(value)),
-                "filesystems" => (ReviewGroup::Files, describe_filesystem(value)),
+                "filesystems" => (ReviewGroup::Files, describe_filesystem_for_app(value, Some(app_id))),
                 _ => (ReviewGroup::Features, describe_feature(value)),
             };
             // nofilesystem revokes a path, not its declared grant mode; GLib
@@ -997,7 +997,25 @@ fn review_row<'a>(index: usize, restriction: &Restriction) -> Element<'a, Messag
             .label(restriction.title.clone()),
         );
     }
-    line.into()
+    if restriction.broad {
+        container(line)
+            .width(Length::Fill)
+            .style(|theme: &iced::Theme| {
+                let w = crate::theme::palette(theme).warning;
+                iced::widget::container::Style {
+                    background: Some(iced::Color { a: 0.14, ..w }.into()),
+                    border: iced::Border {
+                        color: iced::Color { a: 0.42, ..w },
+                        width: 1.0,
+                        radius: 6.0.into(),
+                    },
+                    ..Default::default()
+                }
+            })
+            .into()
+    } else {
+        line.into()
+    }
 }
 
 fn source_disclosure(label: &str, url: &str) -> String {

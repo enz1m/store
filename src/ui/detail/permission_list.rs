@@ -166,6 +166,10 @@ pub(crate) fn describe_feature(value: &str) -> PermissionItem {
 }
 
 pub(crate) fn describe_filesystem(value: &str) -> PermissionItem {
+    describe_filesystem_for_app(value, None)
+}
+
+pub(crate) fn describe_filesystem_for_app(value: &str, app_id: Option<&str>) -> PermissionItem {
     let (path, mode) = match value.rsplit_once(':') {
         Some((path, mode @ ("ro" | "rw" | "create"))) => (path, mode),
         _ => (value, "rw"),
@@ -199,6 +203,33 @@ pub(crate) fn describe_filesystem(value: &str) -> PermissionItem {
             detail: crate::i18n::label("Use PipeWire, for screen sharing and cameras.").to_owned(),
             broad: false,
         },
+        "xdg-run/enzui" if mode == "ro" => PermissionItem {
+            icon: "layers",
+            title: crate::i18n::label("Desktop integration").to_owned(),
+            detail: crate::i18n::label("Connect to enzimOS desktop services.").to_owned(),
+            broad: false,
+        },
+        enzui_run if subpath_of(enzui_run, "xdg-run/enzui") => PermissionItem {
+            icon: "folder",
+            title: enzui_run.to_owned(),
+            detail: access,
+            broad: true,
+        },
+        enzui_state
+            if mode == "ro"
+                && app_id.is_some_and(|id| {
+                    enzui_state == format!("~/.local/state/enzui/apps/{id}.credential.json")
+                        || enzui_state == format!("xdg-state/enzui/apps/{id}.credential.json")
+                }) =>
+        {
+            PermissionItem {
+                icon: "key-round",
+                title: crate::i18n::label("App integration credentials").to_owned(),
+                detail: crate::i18n::label("Use app credentials for enzimOS desktop integration.")
+                    .to_owned(),
+                broad: false,
+            }
+        }
         flatpak if subpath_of(flatpak, "xdg-data/flatpak") => {
             named("layers", "Flatpak apps and their permissions", true)
         }
@@ -209,7 +240,7 @@ pub(crate) fn describe_filesystem(value: &str) -> PermissionItem {
             icon: "folder",
             title: other.to_owned(),
             detail: access,
-            broad: escapes_app_files(other),
+            broad: escapes_app_files(other) || subpath_of(other, "xdg-state/enzui/apps"),
         },
     }
 }
@@ -239,6 +270,22 @@ fn runs_host_commands(name: &str) -> bool {
 
 /// One D-Bus name an app may talk to or own, as its own row.
 pub(crate) fn describe_bus_name(name: &str, policy: &str, system: bool) -> PermissionItem {
+    if !system && name == "org.a11y.Bus" && matches!(policy, "talk" | "see") {
+        return PermissionItem {
+            icon: "accessibility",
+            title: crate::i18n::label("Accessibility services").to_owned(),
+            detail: crate::i18n::label("Work with screen readers and assistive tools.").to_owned(),
+            broad: false,
+        };
+    }
+    if !system && name == "org.a11y.Bus" && policy == "own" {
+        return raw(
+            "message-square",
+            format!("{name} ({})", crate::i18n::label("provides it")),
+            crate::i18n::label("Desktop services").to_owned(),
+            true,
+        );
+    }
     let line = match policy {
         "own" => format!("{name} ({})", crate::i18n::label("provides it")),
         _ => name.to_owned(),
@@ -600,5 +647,57 @@ mod tests {
                 item.title
             );
         }
+    }
+
+
+    #[test]
+    fn enzui_integration_and_a11y_only_match_exact_safe_forms() {
+        let app = Some("dev.enzim.Weather");
+        for safe in [
+            describe_filesystem_for_app(
+                "~/.local/state/enzui/apps/dev.enzim.Weather.credential.json:ro",
+                app,
+            ),
+            describe_filesystem_for_app(
+                "xdg-state/enzui/apps/dev.enzim.Weather.credential.json:ro",
+                app,
+            ),
+            describe_filesystem_for_app("xdg-run/enzui:ro", app),
+            describe_bus_name("org.a11y.Bus", "talk", false),
+            describe_bus_name("org.a11y.Bus", "see", false),
+        ] {
+            assert!(!safe.broad, "expected non-broad for {}", safe.title);
+            assert!(
+                !safe.title.contains("xdg-run")
+                    && !safe.title.contains(".credential.json")
+                    && !safe.title.contains("org.a11y.Bus"),
+                "expected friendly title, got {}",
+                safe.title
+            );
+        }
+
+        for (raw_fs, expected_substr) in [
+            ("~/.local/state/enzui/apps:ro", "enzui/apps"),
+            ("~/.local/state/enzui/apps/dev.enzim.Other.credential.json:ro", "Other.credential.json"),
+            ("~/.local/state/enzui/apps/dev.enzim.Weather.credential.json:rw", "Weather.credential.json"),
+            ("~/.local/state/enzui/apps/dev.enzim.Weather.credential.json:create", "Weather.credential.json"),
+            ("~/.local/state/enzui/apps/dev.enzim.Weather.credential.json", "Weather.credential.json"),
+            ("xdg-run/enzui:rw", "xdg-run/enzui"),
+            ("xdg-run/enzui:create", "xdg-run/enzui"),
+            ("xdg-run/enzui", "xdg-run/enzui"),
+            ("xdg-run/enzui/extra:ro", "xdg-run/enzui/extra"),
+        ] {
+            let item = describe_filesystem_for_app(raw_fs, app);
+            assert!(item.broad, "expected broad for {raw_fs}");
+            assert!(
+                item.title.contains(expected_substr),
+                "expected raw path {expected_substr} in title, got {}",
+                item.title
+            );
+        }
+
+        let own_a11y = describe_bus_name("org.a11y.Bus", "own", false);
+        assert!(own_a11y.broad, "expected broad for org.a11y.Bus=own");
+        assert!(own_a11y.title.contains("org.a11y.Bus"));
     }
 }

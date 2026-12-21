@@ -397,7 +397,8 @@ fn banner_open<'a>(
     )
     .enabled(
         store.launching_app.is_none()
-            && store.installed_scope(&entry.id) != crate::services::InstallScope::Unknown,
+            && (store.installed_scope(&entry.id) != crate::services::InstallScope::Unknown
+                || store.is_system_app(&entry.id)),
     )
     .into_element()
 }

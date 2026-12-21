@@ -588,7 +588,8 @@ fn header_actions<'a>(
             .min_width(PRIMARY_ACTION_MIN_WIDTH)
             .enabled(
                 store.launching_app.is_none()
-                    && store.installed_scope(app_id) != crate::services::InstallScope::Unknown,
+                    && (store.installed_scope(app_id) != crate::services::InstallScope::Unknown
+                        || store.is_system_app(app_id)),
             )
             .id(format!("store-detail-open:{app_id}").into())
             .into_element(),
