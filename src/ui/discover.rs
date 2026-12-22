@@ -517,18 +517,12 @@ fn featured_panel<'a>(
     // The icon with the action beside it, then the name, the summary and
     // the facts, each on a line of its own.
     let wide = density.shows_installs();
-    let mut install = Some(install);
-    let lead: Element<'a, Message> = if wide {
-        row![
-            chrome::app_icon(entry.icon_image.as_ref(), &entry.name, icon_px),
-            install.take().unwrap_or_else(|| Space::new().into()),
-        ]
-        .spacing(SpaceToken::Lg.px())
-        .align_y(Alignment::Center)
-        .into()
-    } else {
-        chrome::app_icon(entry.icon_image.as_ref(), &entry.name, icon_px)
-    };
+    let lead = row![
+        chrome::app_icon(entry.icon_image.as_ref(), &entry.name, icon_px),
+        install,
+    ]
+    .spacing(SpaceToken::Lg.px())
+    .align_y(Alignment::Center);
     let mut details = column![lead, name].spacing(SpaceToken::Sm.px());
     if !entry.summary.is_empty() {
         details = details.push(
@@ -565,22 +559,14 @@ fn featured_panel<'a>(
         )
         .into()
     } else {
-        column![
-            row![
-                details.width(Length::Fill),
-                install.take().unwrap_or_else(|| Space::new().into())
-            ]
-            .spacing(SpaceToken::Md.px())
-            .width(Length::Fill),
-            screenshot(),
-        ]
-        .padding(
-            iced::Padding::new(0.0)
-                .top(SpaceToken::Lg.px())
-                .left(FEATURED_BANNER_INSET)
-                .right(FEATURED_BANNER_INSET),
-        )
-        .into()
+        column![details.width(Length::Fill), screenshot()]
+            .padding(
+                iced::Padding::new(0.0)
+                    .top(SpaceToken::Lg.px())
+                    .left(FEATURED_BANNER_INSET)
+                    .right(FEATURED_BANNER_INSET),
+            )
+            .into()
     };
 
     let banner = enz_surface(content)
