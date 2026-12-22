@@ -235,8 +235,9 @@ pub(crate) fn view<'a>(store: &'a Store, rows: &'a [AppEntry], width: f32) -> El
             container(library_stats(rows))
                 .padding(
                     Padding::new(0.0)
+                        .top(SpaceToken::Xs.px())
                         .left(SpaceToken::Xs.px())
-                        .bottom(SpaceToken::Xs.px()),
+                        .bottom(SpaceToken::Sm.px()),
                 )
                 .into(),
         );
@@ -276,7 +277,11 @@ pub(crate) fn view<'a>(store: &'a Store, rows: &'a [AppEntry], width: f32) -> El
         }
         body.push(
             container(header)
-                .padding(Padding::new(0.0).bottom(SpaceToken::Xs.px()))
+                .padding(
+                    Padding::new(0.0)
+                        .bottom(SpaceToken::Xs.px())
+                        .right(chrome::SCROLLBAR_GUTTER),
+                )
                 .width(Length::Fill)
                 .into(),
         );
