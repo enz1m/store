@@ -526,7 +526,10 @@ pub(crate) fn restrictions(plan: &Value, app_id: &str) -> Vec<Restriction> {
                 "shared" => (ReviewGroup::DisplayAndSound, describe_shared(value)),
                 "sockets" => (ReviewGroup::DisplayAndSound, describe_socket(value)),
                 "devices" => (ReviewGroup::Devices, describe_device(value)),
-                "filesystems" => (ReviewGroup::Files, describe_filesystem_for_app(value, Some(app_id))),
+                "filesystems" => (
+                    ReviewGroup::Files,
+                    describe_filesystem_for_app(value, Some(app_id)),
+                ),
                 _ => (ReviewGroup::Features, describe_feature(value)),
             };
             // nofilesystem revokes a path, not its declared grant mode; GLib

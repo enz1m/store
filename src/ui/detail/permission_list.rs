@@ -649,7 +649,6 @@ mod tests {
         }
     }
 
-
     #[test]
     fn enzui_integration_and_a11y_only_match_exact_safe_forms() {
         let app = Some("dev.enzim.Weather");
@@ -678,10 +677,22 @@ mod tests {
 
         for (raw_fs, expected_substr) in [
             ("~/.local/state/enzui/apps:ro", "enzui/apps"),
-            ("~/.local/state/enzui/apps/dev.enzim.Other.credential.json:ro", "Other.credential.json"),
-            ("~/.local/state/enzui/apps/dev.enzim.Weather.credential.json:rw", "Weather.credential.json"),
-            ("~/.local/state/enzui/apps/dev.enzim.Weather.credential.json:create", "Weather.credential.json"),
-            ("~/.local/state/enzui/apps/dev.enzim.Weather.credential.json", "Weather.credential.json"),
+            (
+                "~/.local/state/enzui/apps/dev.enzim.Other.credential.json:ro",
+                "Other.credential.json",
+            ),
+            (
+                "~/.local/state/enzui/apps/dev.enzim.Weather.credential.json:rw",
+                "Weather.credential.json",
+            ),
+            (
+                "~/.local/state/enzui/apps/dev.enzim.Weather.credential.json:create",
+                "Weather.credential.json",
+            ),
+            (
+                "~/.local/state/enzui/apps/dev.enzim.Weather.credential.json",
+                "Weather.credential.json",
+            ),
             ("xdg-run/enzui:rw", "xdg-run/enzui"),
             ("xdg-run/enzui:create", "xdg-run/enzui"),
             ("xdg-run/enzui", "xdg-run/enzui"),
