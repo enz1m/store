@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.28 — 2026-12-22
+
+- You can open built-in system apps from their Store page.
+- Apps with broad permissions are easier to spot.
+- You are told about system updates once, not twice.
+- Built-in apps keep running after you open them from the Store and then close it.
+
 ## 0.1.27 — 2026-12-20
 
 - Choose About Store from the menu to see the app version, licence, website and source code.

@@ -31,6 +31,9 @@
   <icon type="stock">dev.enzim.Store</icon>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.28" date="2026-12-22">
+      <description><p>You can open built-in system apps from their Store page. Apps with broad permissions are easier to spot. You are told about system updates once, not twice. Built-in apps keep running after you open them from the Store and then close it.</p></description>
+    </release>
     <release version="0.1.27" date="2026-12-20"><description><p>Choose About Store from the menu to see the app version, licence, website and source code.</p></description></release>
     <release version="0.1.26" date="2026-12-20"><description><p>Clear a search without leaving the field.</p></description></release>
     <release version="0.1.25" date="2026-12-15"><description><p>The app ID is now dev.enzim.Store.</p></description></release>
