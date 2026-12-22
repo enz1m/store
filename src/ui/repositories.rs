@@ -39,6 +39,7 @@ pub(crate) fn present<'a>(
     let title = container(
         enz_window_title(crate::i18n::label("Repositories").to_owned())
             .subtitle(crate::i18n::label("Where Store finds apps").to_owned())
+            .centered(false)
             .tokens(WindowTitleTokens {
                 title_size: 17.0,
                 subtitle_size: 11.0,
@@ -64,14 +65,14 @@ pub(crate) fn present<'a>(
             crate::i18n::label("Add repository"),
             Message::AddRemoteOpened
         )
-        .kind(ButtonKind::Quiet)
+        .kind(ButtonKind::Secondary)
         .icon("plus"),
         Space::new().width(Length::Fill),
         enz_button(
             crate::i18n::label("Close"),
             Message::CloseRepositoriesDialog
         )
-        .kind(ButtonKind::Quiet),
+        .kind(ButtonKind::Secondary),
     ]
     .spacing(SpaceToken::Sm.px())
     .align_y(Alignment::Center);
