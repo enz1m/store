@@ -327,9 +327,9 @@ pub(crate) fn view<'a>(store: &'a Store, rows: &'a [AppEntry], width: f32) -> El
             .into()
         } else if store.loading_installed {
             // A pending read must remain distinct from an authoritatively empty installed list.
-            enz_status_page(crate::i18n::label("Reading flatpak state…"))
+            enz_status_page(crate::i18n::label("Loading installed apps…"))
                 .icon("loader")
-                .description(crate::i18n::label("Asking flatpak what is installed."))
+                .description(crate::i18n::label("Checking what is installed."))
                 .into()
         } else if filtering {
             // The library is non-empty but the filter matched nothing — this is
@@ -346,12 +346,9 @@ pub(crate) fn view<'a>(store: &'a Store, rows: &'a [AppEntry], width: f32) -> El
             ))
             .into()
         } else {
-            enz_status_page(crate::i18n::label("No flatpaks installed for this user."))
+            enz_status_page(crate::i18n::label("No apps installed yet"))
                 .icon("package")
-                .description(
-                    "Apps you install from Flathub appear here. Nothing is installed \
-                     automatically — every install needs an explicit click.",
-                )
+                .description("Apps you install from Store appear here.")
                 .primary_action(enzui_core::action::Action::new(
                     crate::i18n::label("Browse Discover"),
                     Message::Navigate(crate::Route::Discover),
