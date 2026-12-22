@@ -88,8 +88,10 @@ pub(crate) fn launch_system_app(
 ) -> Result<(), String> {
     crate::flatpak_args::validate_app_id(app_id)?;
     let desktop = format!("/usr/share/applications/{app_id}.desktop");
+    // gio exits once the app has started, which must not take the app with it.
     let mut args: Vec<String> = [
         "--user",
+        "--property=KillMode=process",
         "--collect",
         "--quiet",
         "--service-type=exec",
