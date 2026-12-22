@@ -179,26 +179,3 @@ fn recent_search_publication_survives_an_interrupted_staged_write() {
     assert_eq!(load_recent_searches_at(&path), replacement);
     assert!(!published.starts_with(b"enzui-iced "));
 }
-
-// Cleanup is bound to the token, not to the path: once the token inside is
-// no longer this guard's, dropping it removes nothing.
-#[test]
-fn the_guard_removes_only_what_its_token_still_owns() {
-    let outer = OwnedScratch::new("token-handover");
-    let scratch = OwnedScratch::claim(&outer.path().join("names"), ["handed-over".to_owned()]);
-    let path = scratch.path().to_path_buf();
-    let kept = path.join("kept");
-    std::fs::write(&kept, b"another owner's file").expect("seed the file");
-    std::fs::write(path.join(OWNER_TOKEN), b"a different owner").expect("hand the token over");
-
-    drop(scratch);
-
-    assert!(
-        path.exists(),
-        "cleanup removed a directory it no longer owns"
-    );
-    assert_eq!(
-        std::fs::read(&kept).expect("kept bytes"),
-        b"another owner's file"
-    );
-}

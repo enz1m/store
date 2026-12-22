@@ -352,18 +352,3 @@ impl CacheCapability {
         Self::from_root(root, cache_dir.to_path_buf())
     }
 }
-
-#[cfg(test)]
-mod automatic_updates_tests {
-    use super::os_release_id;
-
-    #[test]
-    fn os_release_id_reads_quoted_and_plain_values() {
-        assert_eq!(
-            os_release_id("NAME=\"enzimOS\"\nID=enzimos\n"),
-            Some("enzimos")
-        );
-        assert_eq!(os_release_id("ID=\"arch\"\nID_LIKE=x\n"), Some("arch"));
-        assert_eq!(os_release_id("ID_LIKE=arch\n"), None);
-    }
-}

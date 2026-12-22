@@ -382,7 +382,7 @@ fn with_desktop_identity(settings: iced::window::Settings) -> iced::window::Sett
 }
 
 #[cfg(test)]
-use startup_load::{load_catalog_cached, refresh_catalog_with_source};
+use startup_load::load_catalog_cached;
 
 /// App ids with a native desktop entry in the system's application directory.
 pub(crate) fn system_apps() -> &'static [String] {

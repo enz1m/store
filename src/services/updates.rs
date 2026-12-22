@@ -59,28 +59,11 @@ impl AvailableUpdate {
         self.scopes.contains(scope)
     }
 
-    /// Whether this update may be applied, and in which installation.
-    ///
-    /// `Allowed(USER)` **only** when the user-scope query reported it.
-    /// Otherwise [`SYSTEM_MANAGED`]: the update is real, it is visible, and
-    /// this build cannot apply it. There is deliberately no arm that resolves
-    /// a system-only update to `--user`.
-    #[must_use]
-    #[cfg(test)]
-    pub(crate) fn authorization(&self) -> Authorization {
-        if self.reported_by_user_scope() {
-            Authorization::Allowed(MutationScope::USER)
-        } else {
-            Authorization::Refused(SYSTEM_MANAGED)
-        }
-    }
-
     /// Whether this update may be applied to an app whose actionable copy is
     /// `installed` (the copy Update and Remove address: the user copy when
     /// there is one).
     ///
-    /// A user-reported update applies in the user installation, as
-    /// [`authorization`](Self::authorization) says. A system-reported update
+    /// A user-reported update applies in the user installation. A system-reported update
     /// applies in the default system installation only when that is the
     /// app's only copy (preinstalled apps): with a user copy present the
     /// action addresses the user copy, and a system-only report must not be

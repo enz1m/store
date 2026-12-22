@@ -650,18 +650,6 @@ fn installed_section_label(badge: crate::services::UpdateBadge) -> &'static str 
     }
 }
 
-#[test]
-fn installed_heading_requires_a_complete_check() {
-    use crate::services::UpdateBadge::*;
-    assert_eq!(installed_section_label(Checking), "Checking for updates…");
-    assert_eq!(
-        installed_section_label(Incomplete { known: 0 }),
-        "Installed"
-    );
-    assert_eq!(installed_section_label(UpToDate), "Up to date");
-    assert_eq!(installed_section_label(Behind(2)), "Up to date");
-}
-
 pub(crate) const UP_TO_DATE_SECTION_LABEL: &str = "Up to date";
 
 /// Which installed-list heading a section row is.

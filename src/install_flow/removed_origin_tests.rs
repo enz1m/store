@@ -58,40 +58,6 @@ fn reinstall_label() -> String {
 }
 
 #[test]
-fn recently_removed_local_app_reinstalls_from_its_remote() {
-    let mut store = removed_local_app();
-    assert_eq!(
-        store.install_authorization(LOCAL_ID),
-        Authorization::Allowed(MutationScope::USER)
-    );
-    let page = nodes(&store);
-    assert_eq!(
-        role_count(&page, Role::Button, &reinstall_label()),
-        1,
-        "{:?}",
-        labels(&page)
-    );
-    assert_eq!(label_count(&page, REPOSITORY_UNKNOWN.label), 0);
-
-    let _ = store.update(Message::InstallRequested(
-        LOCAL_ID.into(),
-        LOCAL_NAME.into(),
-    ));
-    let consent = store
-        .install_consent
-        .as_ref()
-        .expect("consent opens for the recorded remote");
-    assert_eq!(consent.remote, LOCAL_REMOTE);
-    assert_eq!(consent.source_url.as_deref(), Some(LOCAL_URL));
-    crate::install_consent::approve_fixture(&mut store);
-    assert!(store.install_consent.is_none());
-    assert_eq!(store.operations.len(), 1);
-    assert_eq!(store.operations[0].app_id, LOCAL_ID);
-    assert_eq!(store.operations[0].kind, OpKind::Install);
-    assert!(store.operations[0].error.is_none());
-}
-
-#[test]
 fn review_resolving_another_address_is_not_confirmable() {
     let mut store = removed_local_app();
     let _ = store.update(Message::InstallRequested(

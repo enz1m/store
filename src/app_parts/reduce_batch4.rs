@@ -31,18 +31,6 @@ impl Store {
         clippy::boxed_local,
         reason = "Consume the boxed event payload without copying its catalog data"
     )]
-    #[cfg(test)]
-    pub(crate) fn batch4_catalog_loaded(
-        &mut self,
-        load: Box<catalog::CatalogLoad>,
-    ) -> Task<Message> {
-        self.apply_catalog_load(*load)
-    }
-
-    #[allow(
-        clippy::boxed_local,
-        reason = "Consume the boxed event payload without copying its catalog data"
-    )]
     pub(crate) fn batch4_catalog_cache_loaded(
         &mut self,
         generation: u64,

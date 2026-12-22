@@ -37,24 +37,6 @@ include!("services/remotes_mgmt.rs");
 include!("services/permissions.rs");
 mod shared_permissions;
 
-// Tests isolate fallback storage from the account's real Store data.
-#[cfg(test)]
-pub(crate) fn dirs_fallback() -> std::path::PathBuf {
-    let base = std::env::var("XDG_DATA_HOME")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .map_or_else(test_data_root, std::path::PathBuf::from);
-    base.join("enzim-store")
-}
-
-// Process-scoped temporary storage preserves restart tests without reaching host user data.
-#[cfg(test)]
-pub(crate) fn test_data_root() -> std::path::PathBuf {
-    static ROOT: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
-    ROOT.get_or_init(|| crate::test_scratch::path("datadir"))
-        .clone()
-}
-
 /// Maximum retained recent searches, ordered newest first.
 pub(crate) const RECENT_SEARCHES_LIMIT: usize = 8;
 
