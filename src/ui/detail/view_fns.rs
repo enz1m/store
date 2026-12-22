@@ -539,7 +539,7 @@ fn header_actions<'a>(
                 .size(ButtonSize::Md)
                 .icon("x")
                 .icon_position(enzui_widgets::button::ButtonIconPosition::Only)
-                .tooltip(enzui_core::operation_activity::ActivityControl::Cancel.label())
+                .tooltip("")
                 .aria_label(op.id().cancel_aria_label(op.kind.verb(), &op.name))
                 .enabled(op.cancel.cancel_is_actionable())
                 .into_element(),
@@ -611,7 +611,7 @@ fn header_actions<'a>(
                     .size(ButtonSize::Md)
                     .icon("trash-2")
                     .icon_position(enzui_widgets::button::ButtonIconPosition::Only)
-                    .tooltip(crate::i18n::label("Remove"))
+                    .tooltip("")
                     .aria_label(crate::i18n::format(
                         crate::i18n::localizer(),
                         "Remove {name}",

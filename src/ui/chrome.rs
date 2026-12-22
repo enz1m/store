@@ -2,7 +2,6 @@
 //!
 //! See [`crate::ui`] for why this is deliberately not cards and badges.
 
-use enzui_core::operation_activity::ActivityControl;
 use enzui_theme::spacing::SpaceToken;
 use enzui_widgets::banner::{BannerTone, EnzBanner, enz_banner};
 use enzui_widgets::enz_text::{TextSize, TextTone, enz_text};
@@ -572,7 +571,7 @@ pub(crate) fn cancel_icon<'a>(
             crate::Message::CancelOperationRequested(op.id()),
         )
         .aria_label(op.id().cancel_aria_label(op.kind.verb(), &op.name))
-        .tooltip(ActivityControl::Cancel.label())
+        .tooltip("")
         .enabled(op.cancel.cancel_is_actionable())
         .into_element(),
     )

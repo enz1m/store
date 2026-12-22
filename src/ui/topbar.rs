@@ -245,7 +245,8 @@ fn icon_action<'a>(
             .with_enabled(enabled),
         move |action, _| {
             enz_toolbar_icon(icon, action.message().clone())
-                .label(action.label())
+                .aria_label(action.label())
+                .tooltip("")
                 .enabled(action.is_enabled())
                 .active(active)
                 .id(iced::advanced::widget::Id::new(id))
@@ -369,7 +370,8 @@ fn search_action(store: &crate::Store) -> ActionItem<'_, Message> {
             .with_icon(Icon::named("search")),
         move |action, _| {
             let trigger = enz_toolbar_icon("search", action.message().clone())
-                .label(action.label())
+                .aria_label(action.label())
+                .tooltip("")
                 .active(open)
                 .id(iced::advanced::widget::Id::new(id));
             let content = open.then(|| crate::ui::search_popup::content(store));
@@ -399,7 +401,8 @@ pub(crate) fn titlebar(store: &crate::Store, width: f32) -> Element<'_, Message>
     if crate::ui::shell::shows_back(store) {
         bar = bar.leading(
             enz_toolbar_icon("arrow-left", Message::Back)
-                .label(crate::i18n::label("Back"))
+                .aria_label(crate::i18n::label("Back"))
+                .tooltip("")
                 .id(iced::advanced::widget::Id::new("store-back"))
                 .into_element(),
         );

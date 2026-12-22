@@ -173,7 +173,7 @@ pub(crate) fn installed_row<'a>(
                     "Remove {}",
                     &[("arg0", &(entry.name))],
                 ))
-                .tooltip(crate::i18n::label("Remove")),
+                .tooltip(""),
             );
         }
         Some(refusal) => actions = actions.push(refusal_chip(refusal)),

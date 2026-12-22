@@ -189,11 +189,12 @@ fn repository_row<'a>(remote: &RemoteInfo, failure: Option<String>) -> Element<'
             "trash-2",
             Message::RemoveRemoteRequested(name.clone()),
         )
-        .label(crate::i18n::format(
+        .aria_label(crate::i18n::format(
             crate::i18n::localizer(),
             "Remove repository {name}",
             &[("name", &(name))],
         ))
+        .tooltip("")
         .into()
     } else {
         // A system repository belongs to the distribution: it can be
