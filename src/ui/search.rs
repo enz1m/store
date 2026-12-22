@@ -649,6 +649,8 @@ pub(crate) fn categories_view<'a>(
 
     // Rows sit in grid cells, so they take the cell's density.
     let density = crate::ui::discover::section_row_density(width - 32.0);
+    // The longest names leave no room for the count once the text is large.
+    let show_count = width >= enzui_theme::text_scale::effective().apply_px(340.0);
 
     let mut body: Vec<Element<Message>> = Vec::new();
     for (key, count) in &populated {
@@ -669,12 +671,14 @@ pub(crate) fn categories_view<'a>(
                     .weight(iced::font::Weight::Semibold)
                     .color_resolved(|t| crate::theme::palette(t).text)
                     .heading(enzui_core::semantics::HeadingLevel::Section),
-                enz_text(model::app_count_label(*count))
-                    .size(TextSize::Caption)
-                    .line_height(iced::widget::text::LineHeight::Absolute(
-                        TextSize::Title2.line_height_px().into(),
-                    ))
-                    .color_resolved(category_section_count_ink),
+                show_count.then(|| {
+                    enz_text(model::app_count_label(*count))
+                        .size(TextSize::Caption)
+                        .line_height(iced::widget::text::LineHeight::Absolute(
+                            TextSize::Title2.line_height_px().into(),
+                        ))
+                        .color_resolved(category_section_count_ink)
+                }),
                 Space::new().width(Length::Fill),
                 enzui_widgets::icon::enz_icon("chevron-right")
                     .size(SizingTokens::default().icon_sm)
