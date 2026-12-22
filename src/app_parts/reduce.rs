@@ -75,7 +75,7 @@ impl Store {
 
             Message::AppAbout(event) => {
                 self.titlebar_overflow_open = false;
-                return event.update(&mut self.about_open);
+                event.update(&mut self.about_open)
             }
             Message::TitlebarOverflow(open) => {
                 self.titlebar_overflow_open = open;
