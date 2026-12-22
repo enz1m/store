@@ -211,6 +211,16 @@ fn translated_route_failure(
     translated_transport_failure(args, transport, detail.as_deref().unwrap_or(""))
 }
 
+const OPENING_RETRIES: u32 = 5;
+const OPENING_RETRY_DELAY: Duration = Duration::from_millis(100);
+
+/// On a new account the first Flatpak command creates the user installation,
+/// and a command running beside it can find the repository without its objects
+/// directory. It stops before changing anything, so it can run again.
+fn installation_incomplete(stderr: &[u8]) -> bool {
+    String::from_utf8_lossy(stderr).contains("opendir(objects)")
+}
+
 #[derive(Debug)]
 pub(crate) struct ProcessFlatpakExecutor {
     program: PathBuf,
@@ -245,12 +255,24 @@ impl FlatpakExecutor for ProcessFlatpakExecutor {
                 "",
             ));
         }
-        let output = run_bounded_flatpak(
-            &self.program,
-            args,
-            ShortReadLimits::for_args(args),
-            &self.cancellation,
-        )?;
+        let mut retries = OPENING_RETRIES;
+        let output = loop {
+            let output = run_bounded_flatpak(
+                &self.program,
+                args,
+                ShortReadLimits::for_args(args),
+                &self.cancellation,
+            )?;
+            if retries == 0
+                || output.status.success()
+                || !installation_incomplete(&output.stderr)
+                || self.cancellation.is_cancelled()
+            {
+                break output;
+            }
+            retries -= 1;
+            std::thread::sleep(OPENING_RETRY_DELAY);
+        };
         if !output.status.success() {
             return Err(FlatpakCommandFailure::from_stderr_bytes(
                 args,

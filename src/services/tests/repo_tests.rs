@@ -339,3 +339,38 @@ fn automatic_setup_skips_a_changed_key_and_uses_the_packaged_definition() {
         "remote-add --user --if-not-exists --from --no-follow_redirect --no-authenticator-install -- enzim tests/fixtures/enzim.flatpakrepo"
     );
 }
+
+#[test]
+fn a_read_waits_for_a_user_installation_that_is_still_being_created() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = crate::test_scratch::path("incomplete-user-installation");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create fixture dir");
+    let script = dir.join("fake-flatpak");
+    let ready = dir.join("ready");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\n\
+if [ -e '{ready}' ]; then echo done; exit 0; fi\n\
+: > '{ready}'\n\
+echo 'error: While opening repository repo: opening repo: opendir(objects): No such file or directory' >&2\n\
+exit 1\n",
+            ready = ready.display(),
+        ),
+    )
+    .expect("write fake flatpak");
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
+        .expect("chmod fake flatpak");
+    let executor = ProcessFlatpakExecutor {
+        program: script,
+        ..ProcessFlatpakExecutor::default()
+    };
+
+    assert_eq!(
+        run_flatpak(&executor, &["list"]).as_deref(),
+        Ok("done\n"),
+        "the first failure must not reach the Library"
+    );
+}

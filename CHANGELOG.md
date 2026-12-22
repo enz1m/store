@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The Library no longer shows an error the first time you open Store on a new account.
+
 ## 0.1.28 — 2026-12-22
 
 - You can open built-in system apps from their Store page.
