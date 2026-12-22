@@ -19,8 +19,10 @@ use enzui_widgets::view_switcher::{
 use iced::widget::{Space, container};
 use iced::{Element, Length, Padding};
 
-// Keep a 44px titlebar drag target independent of compact control sizes.
-pub(crate) const NAV_ROW_HEIGHT: f32 = 44.0;
+// As high as a titlebar, because the row is a drag target too.
+pub(crate) fn nav_row_height() -> f32 {
+    enzui_widgets::title_bar::titlebar_height()
+}
 
 /// Return horizontal bar padding in logical pixels.
 pub(crate) fn bar_padding_x() -> f32 {
@@ -482,7 +484,7 @@ pub(crate) fn stacked_nav_row<'a>(
     );
     container(nav_with_activity(route, mode, activity))
         .width(Length::Fill)
-        .height(Length::Fixed(NAV_ROW_HEIGHT))
+        .height(Length::Fixed(nav_row_height()))
         .padding(
             Padding::new(0.0)
                 .left(bar_padding_x())
