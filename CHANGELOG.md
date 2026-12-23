@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.29 — 2026-12-23
+
+- The Library opens on a new account without an error.
+- Store says plainly when it can't read what is installed.
+- The featured app uses the full width in a narrow window.
+- Progress figures and category headings stay whole at larger text sizes.
+- Everything in the app grows with the text size you choose in Settings.
+- Menus are calmer and wide enough for their text, and tooltips appear only where an icon needs explaining.
+- The new texts are available in all supported languages.
+
 ## Unreleased
 
 - The Library no longer shows an error the first time you open Store on a new account.
