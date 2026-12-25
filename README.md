@@ -6,20 +6,12 @@ Discover, install and update desktop applications from your Flatpak repositories
 
 <table>
   <tr>
-    <td align="center"><a href="docs/screenshots/basic-light.png"><img src="docs/screenshots/basic-light.png" width="200" alt="Store — Discover · light"></a><br><sub>Discover · light</sub></td>
-    <td align="center"><a href="docs/screenshots/basic-dark.png"><img src="docs/screenshots/basic-dark.png" width="200" alt="Store — Discover · dark"></a><br><sub>Discover · dark</sub></td>
-    <td align="center"><a href="docs/screenshots/lavender.png"><img src="docs/screenshots/lavender.png" width="200" alt="Store — Categories"></a><br><sub>Categories</sub></td>
-    <td align="center"><a href="docs/screenshots/sage.png"><img src="docs/screenshots/sage.png" width="200" alt="Store — Search"></a><br><sub>Search</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><a href="docs/screenshots/ember.png"><img src="docs/screenshots/ember.png" width="200" alt="Store — App details"></a><br><sub>App details</sub></td>
-    <td align="center"><a href="docs/screenshots/lagoon.png"><img src="docs/screenshots/lagoon.png" width="200" alt="Store — Games"></a><br><sub>Games</sub></td>
-    <td align="center"><a href="docs/screenshots/precision.png"><img src="docs/screenshots/precision.png" width="200" alt="Store — Repositories"></a><br><sub>Repositories</sub></td>
-    <td align="center"><a href="docs/screenshots/comfort.png"><img src="docs/screenshots/comfort.png" width="200" alt="Store — VLC details"></a><br><sub>VLC details</sub></td>
+    <td align="center"><a href="docs/screenshots/window-light.png"><img src="docs/screenshots/window-light.png" width="390" alt="Store showing apps from enzim Apps, light"></a><br><sub>Light</sub></td>
+    <td align="center"><a href="docs/screenshots/window-dark.png"><img src="docs/screenshots/window-dark.png" width="390" alt="Store showing apps from enzim Apps, dark"></a><br><sub>Dark</sub></td>
   </tr>
 </table>
 
-Click a screenshot to enlarge. Images use isolated example data and shared enzUI themes.
+Click a screenshot to enlarge. The screenshots show example data.
 
 ## Features
 
