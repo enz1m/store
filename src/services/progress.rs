@@ -11,6 +11,51 @@ pub(crate) struct ProgressUpdate {
 /// Sink for streamed progress updates.
 pub(crate) type ProgressSink<'a> = &'a mut dyn FnMut(ProgressUpdate);
 
+/// Why a package change failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Failure {
+    pub message: String,
+    /// The next change would fail too: a full disk or no network.
+    pub fails_others: bool,
+}
+
+impl Failure {
+    /// The `flatpak` command only gives its own words.
+    pub(crate) fn from_flatpak(message: String) -> Self {
+        let words = message.to_lowercase();
+        let fails_others = [
+            "no space left",
+            "min-free-space",
+            "could not resolve",
+            "couldn't resolve",
+            "could not connect",
+            "couldn't connect",
+            "network is unreachable",
+        ]
+        .iter()
+        .any(|reason| words.contains(reason));
+        Self {
+            message,
+            fails_others,
+        }
+    }
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            fails_others: false,
+        }
+    }
+}
+
+impl From<&str> for Failure {
+    fn from(message: &str) -> Self {
+        message.to_owned().into()
+    }
+}
+
 /// Cooperative cancellation shared by an owner and its blocking child.
 /// The process loop observes both explicit requests and cancellation of the
 /// bounded worker submission before performing whole-group teardown.

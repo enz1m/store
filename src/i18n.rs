@@ -472,6 +472,7 @@ const MESSAGES: &[(&str, &str)] = &[
     ("Theme", "app-theme-efb52e"),
     ("There are no matching apps in the current catalogue.", "app-there-are-no-matching-apps-in-the-current-catalogue-fa17ac"),
     ("There is not enough disk space for this app. Installation has not started.", "app-there-is-not-enough-disk-space-for-this-app-installation-has-not-1a9f22"),
+    ("There is not enough free disk space. Free some space and try again.", "app-there-is-not-enough-free-disk-space-free-some-space-and-try-agai-15488a"),
     ("This app", "app-this-app-0982cb"),
     ("This app needs a newer version of Flatpak. Installation has not started.", "app-this-app-needs-a-newer-version-of-flatpak-installation-has-not-s-358125"),
     ("This is a user policy that will apply when the app is installed.", "app-this-is-a-user-policy-that-will-apply-when-the-app-is-installed-4c0809"),

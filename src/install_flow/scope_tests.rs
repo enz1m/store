@@ -94,3 +94,39 @@ fn update_all_starts_only_the_scopes_this_build_can_authorize() {
         ["org.test.SystemApp"]
     );
 }
+
+#[test]
+fn update_all_continues_after_one_app_fails() {
+    let apps = ["org.test.One", "org.test.Two", "org.test.Three"];
+    let mut store = library_store(
+        apps.map(|id| installed_user(id, id)).into(),
+        vec![remote("flathub", "user")],
+    );
+    store.deliver_known_updates(apps.map(AvailableUpdate::user).into());
+    let _ = store.update(Message::UpdateAllRequested);
+    let mut fail = |result: serde_json::Value| {
+        crate::install_consent::approve_fixture(&mut store);
+        let running = store.operations.iter().find(|op| !op.finished).unwrap();
+        let id = crate::model::OperationId::new(running.app_id.clone(), running.attempt);
+        let terminal = crate::flatpak::OperationTerminal::Failed(
+            crate::services::install_review::confirm_failure(&result),
+        );
+        let _ = store.update(Message::OperationEvent(crate::flatpak::OpEvent::Finished {
+            id,
+            terminal,
+        }));
+        (
+            store.install_consent.is_some(),
+            store.pending_update_reviews.len(),
+        )
+    };
+    assert_eq!(
+        fail(serde_json::json!({"status": "installation-failed"})),
+        (true, 1)
+    );
+    // The next one would meet a full disk too.
+    assert_eq!(
+        fail(serde_json::json!({"reason": "out-of-space"})),
+        (false, 0)
+    );
+}

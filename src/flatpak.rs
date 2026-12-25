@@ -42,7 +42,7 @@ pub(crate) enum OperationTerminal {
     Succeeded,
     /// Succeeded, with a follow-up result to show beside it.
     SucceededNoted(String),
-    Failed(String),
+    Failed(services::Failure),
     Cancelled,
 }
 
@@ -228,6 +228,7 @@ fn operation_stream(
                     &worker_cancellation,
                     &mut sink,
                 )
+                .map_err(services::Failure::from_flatpak)
             }
             OpKind::Install if reviewed_install.is_some() => services::install_review::install(
                 reviewed_install.as_ref().expect("reviewed install"),
@@ -240,8 +241,9 @@ fn operation_stream(
                 scope,
                 &worker_cancellation,
                 &mut sink,
-            ),
-            OpKind::Install => Err("Installation requires a resolved permission review".to_owned()),
+            )
+            .map_err(services::Failure::from),
+            OpKind::Install => Err("Installation requires a resolved permission review".into()),
             OpKind::Update if reviewed_install.is_some() => services::install_review::install(
                 reviewed_install.as_ref().expect("reviewed update"),
                 &worker_cancellation,
@@ -253,8 +255,9 @@ fn operation_stream(
                 scope,
                 &worker_cancellation,
                 &mut sink,
-            ),
-            OpKind::Update => Err("Update requires a resolved permission review".to_owned()),
+            )
+            .map_err(services::Failure::from),
+            OpKind::Update => Err("Update requires a resolved permission review".into()),
             OpKind::Uninstall => services::uninstall_streaming(
                 &program,
                 &id.app_id,
@@ -266,7 +269,8 @@ fn operation_stream(
             .map(|()| {
                 removed_unused =
                     services::remove_unused_user_refs(&program, scope, &worker_cancellation);
-            }),
+            })
+            .map_err(services::Failure::from),
         };
         drop(sink);
         let terminal = match result {
@@ -303,20 +307,19 @@ pub(crate) fn operation_terminal(
     match result {
         Ok(terminal) => terminal,
         Err(BlockingTaskError::Busy) => OperationTerminal::Failed(
-            "Package-change capacity was unavailable; the change was not attempted.".to_owned(),
+            "Package-change capacity was unavailable; the change was not attempted.".into(),
         ),
         Err(BlockingTaskError::Cancelled) => OperationTerminal::Failed(
-            "The package-change worker was cancelled; its result is unknown.".to_owned(),
+            "The package-change worker was cancelled; its result is unknown.".into(),
         ),
         Err(BlockingTaskError::Shutdown) => OperationTerminal::Failed(
-            "The package-change worker stopped during shutdown; its result is unknown.".to_owned(),
+            "The package-change worker stopped during shutdown; its result is unknown.".into(),
         ),
         Err(BlockingTaskError::Panicked) => OperationTerminal::Failed(
-            "The package-change worker ended unexpectedly; its result is unknown.".to_owned(),
+            "The package-change worker ended unexpectedly; its result is unknown.".into(),
         ),
         Err(_) => OperationTerminal::Failed(
-            "The package-change worker returned an unknown failure; its result is unknown."
-                .to_owned(),
+            "The package-change worker returned an unknown failure; its result is unknown.".into(),
         ),
     }
 }

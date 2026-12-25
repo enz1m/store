@@ -377,6 +377,7 @@ app-the-repository-s-signature-could-not-be-verified-installation-ha-87a5cd = Th
 app-this-app-needs-a-newer-version-of-flatpak-installation-has-not-s-358125 = This app needs a newer version of Flatpak. Installation has not started.
 app-the-repository-returned-invalid-app-data-installation-has-not-st-e04958 = The repository returned invalid app data. Installation has not started.
 app-there-is-not-enough-disk-space-for-this-app-installation-has-not-1a9f22 = There is not enough disk space for this app. Installation has not started.
+app-there-is-not-enough-free-disk-space-free-some-space-and-try-agai-15488a = There is not enough free disk space. Free some space and try again.
 app-the-repository-refused-access-to-this-app-installation-has-not-s-8c113d = The repository refused access to this app. Installation has not started.
 app-the-permission-review-took-too-long-check-the-repository-and-try-54016b = The permission review took too long. Check the repository and try again.
 app-the-repository-did-not-resolve-this-app-installation-has-not-sta-75c577 = The repository did not resolve this app. Installation has not started.
