@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.30 — 2026-12-26
+
+- Update All goes on with the other apps when one fails, and stops when the disk is nearly full.
+- Store says why an installation failed.
+- Enlarged screenshots show without a plate behind them.
+
 ## 0.1.29 — 2026-12-23
 
 - The Library opens on a new account without an error.
