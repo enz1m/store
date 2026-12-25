@@ -25,6 +25,7 @@ impl Failure {
         let words = message.to_lowercase();
         let fails_others = [
             "no space left",
+            "not enough disk space",
             "min-free-space",
             "could not resolve",
             "couldn't resolve",
