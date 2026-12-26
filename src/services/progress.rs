@@ -245,7 +245,9 @@ fn parse_transfer_rate(text: &str) -> Option<TransferRate> {
     let tokens: Vec<&str> = text.split_whitespace().collect();
     for (idx, token) in tokens.iter().enumerate() {
         let cleaned = token.trim_matches(|ch: char| matches!(ch, '(' | ')' | ',' | ';'));
-        let Some(before_slash) = cleaned.strip_suffix("/s").or_else(|| cleaned.strip_suffix("/S"))
+        let Some(before_slash) = cleaned
+            .strip_suffix("/s")
+            .or_else(|| cleaned.strip_suffix("/S"))
         else {
             continue;
         };
@@ -348,7 +350,8 @@ fn parse_flatpak_progress_sample(line: &str) -> Option<ProgressSample> {
 
     let after_pct = &line[chars[pct_i].0 + 1..];
     let phase = extract_phase(line);
-    let downloaded_bytes = parse_downloaded_bytes(after_pct).or_else(|| parse_downloaded_bytes(line));
+    let downloaded_bytes =
+        parse_downloaded_bytes(after_pct).or_else(|| parse_downloaded_bytes(line));
     let rate = parse_transfer_rate(after_pct);
 
     Some(ProgressSample {
@@ -454,6 +457,7 @@ pub(crate) fn update_streaming(
 /// Construct arguments for `flatpak uninstall`, optionally passing `--delete-data`.
 pub(crate) fn uninstall_args(
     app_id: &str,
+    reviewed_ref: &str,
     scope: MutationScope,
     delete_data: bool,
 ) -> Result<Vec<String>, String> {
@@ -463,7 +467,13 @@ pub(crate) fn uninstall_args(
     } else {
         args.options([scope.option(), "-y"]);
     }
-    args.app_id(app_id)?;
+    crate::flatpak_args::validate_app_id(app_id)?;
+    let fields = reviewed_ref.split('/').collect::<Vec<_>>();
+    if !matches!(fields.as_slice(), ["app", id, arch, branch] if *id == app_id && !arch.is_empty() && !branch.is_empty())
+    {
+        return Err("Invalid application ref".into());
+    }
+    args.literal_operand(reviewed_ref);
     Ok(args.finish())
 }
 
@@ -473,12 +483,13 @@ pub(crate) fn uninstall_args(
 pub(crate) fn uninstall_streaming(
     program: &Path,
     app_id: &str,
+    reviewed_ref: &str,
     scope: MutationScope,
     delete_data: bool,
     cancellation: &OperationCancellation,
     sink: ProgressSink<'_>,
 ) -> Result<(), String> {
-    let args = uninstall_args(app_id, scope, delete_data)?;
+    let args = uninstall_args(app_id, reviewed_ref, scope, delete_data)?;
     run_flatpak_streaming_with_stall(program, &args, app_id, cancellation, None, sink)
 }
 
@@ -638,8 +649,7 @@ impl StreamProgressTracker {
         }
         let Some(sample) = parse_flatpak_progress_sample(trimmed) else {
             let zero_rate = parse_transfer_rate(trimmed).is_some_and(|rate| !rate.is_positive());
-            let advanced =
-                !identical && !zero_rate && self.last_status.as_deref() != Some(trimmed);
+            let advanced = !identical && !zero_rate && self.last_status.as_deref() != Some(trimmed);
             if advanced {
                 self.enter_phase(extract_phase(trimmed));
                 self.last_status = Some(trimmed.to_owned());
@@ -741,11 +751,8 @@ pub(crate) fn run_flatpak_streaming_with_stall(
     let mut line: Vec<u8> = Vec::with_capacity(256);
     let mut oversized = false;
     let mut tracker = StreamProgressTracker::new(std::time::Instant::now());
-    let output = process::run_owned_streaming_with_stall(
-        request,
-        cancellation,
-        stall_timeout,
-        |chunk| {
+    let output =
+        process::run_owned_streaming_with_stall(request, cancellation, stall_timeout, |chunk| {
             if chunk.stream != process_transport::OutputStream::Stdout {
                 return false;
             }
@@ -768,8 +775,7 @@ pub(crate) fn run_flatpak_streaming_with_stall(
                 }
             }
             made_progress
-        },
-    );
+        });
     let output = match output {
         Ok(output) => output,
         Err(failure) => return Err(translated_route_failure(args, &failure, &limits)),

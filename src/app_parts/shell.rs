@@ -103,33 +103,7 @@ impl Store {
             // and a scrim press resolve through the same funnel as the
             // buttons — the "one exit, not two" contract.
             let page: Element<Message> = match &self.pending_uninstall {
-                Some((id, name)) => enz_confirm_dialog(
-                    crate::i18n::format(
-                        crate::i18n::localizer(),
-                        "Remove {name}?",
-                        &[("name", &(name))],
-                    ),
-                    // Confirm surviving system installations before removing the user copy.
-                    if self.system_copy_survives_removal(id) {
-                        services::SYSTEM_COPY_REMAINS.reason
-                    } else if self.confirm_state.is_checked() {
-                        crate::i18n::label(
-                            "This permanently deletes the app’s saved settings, cache, and data in your home folder.",
-                        )
-                    } else {
-                        crate::i18n::label(
-                            "Its settings and data in your home folder are kept, so \
-                             reinstalling it brings them back.",
-                        )
-                    },
-                    &self.confirm_state,
-                    Message::UninstallConfirmEvent,
-                )
-                .confirm_label(crate::i18n::label("Remove"))
-                .cancel_label(crate::i18n::label("Keep"))
-                .destructive(true)
-                .id_prefix("store-uninstall")
-                .into_host(page),
+                Some((id, name)) => self.uninstall_confirm_dialog(id, name, page),
                 None => ui::closed_dialog_host(page),
             };
 
@@ -177,6 +151,139 @@ impl Store {
             ui::remotes::present(self, size, page)
         })
         .into()
+    }
+
+    fn uninstall_confirm_dialog<'a>(
+        &'a self,
+        id: &str,
+        name: &str,
+        background: Element<'a, Message>,
+    ) -> Element<'a, Message> {
+        use enzui_core::modal::DismissCause;
+        use enzui_theme::WeightRung;
+        use enzui_widgets::{
+            button::{ButtonKind, enz_button},
+            modal_host::enz_modal_host,
+            modal_surface::{ModalSurfaceTokens, enz_modal_surface},
+            radio_group::{Orientation, RadioChoice, enz_radio_group_keyed},
+            text::{TextSize, enz_text},
+        };
+        use iced::{
+            Alignment, Length,
+            widget::{Space, column, row},
+        };
+
+        let theme = self.theme_ref();
+        let palette = &theme.palette;
+        let title = crate::i18n::format(
+            crate::i18n::localizer(),
+            "Remove {name}?",
+            &[("name", &name)],
+        );
+        let delete_data = self.confirm_state.is_checked();
+        let mut description = if self.pending_uninstall_scope == services::InstallScope::System {
+            "This removes the app for everyone on this computer. ".to_owned()
+        } else {
+            String::new()
+        };
+        if self.confirm_state.checkbox().is_none() {
+            description.push_str("The copy for all users stays installed.");
+        } else {
+            description.push_str(if delete_data {
+                "Flatpak also deletes your app data and resets permissions."
+            } else {
+                "Your app data stays on this computer."
+            });
+            match self.pending_uninstall_web_apps {
+                0 => (),
+                1 => description.push_str(" Its 1 web app stops working too."),
+                n => description.push_str(&format!(" Its {n} web apps stop working too.")),
+            }
+        }
+        let label = match self.uninstall_running {
+            Some(true) => {
+                description.push_str(" This app is running. Closing it may lose unsaved work.");
+                "Close and remove"
+            }
+            Some(false) => "Remove",
+            None => "Checking…",
+        };
+        let mut content = column![
+            row![
+                ui::chrome::app_icon(self.app_icon_image(id), name, 32.0),
+                enz_text(title.clone())
+                    .size(TextSize::Title3)
+                    .weight_rung(WeightRung::Semibold)
+                    .width(Length::Fill)
+                    .into_element()
+            ]
+            .spacing(10)
+            .align_y(Alignment::Center),
+            enz_text(description)
+                .muted_on(palette.surface)
+                .width(Length::Fill)
+                .into_element(),
+        ]
+        .spacing(12)
+        .width(Length::Fill);
+
+        if self.confirm_state.checkbox().is_some() {
+            static CHOICES: [RadioChoice<'static, bool>; 2] = [
+                RadioChoice::new("keep", false, "Keep app data"),
+                RadioChoice::new("delete", true, "Delete app data"),
+            ];
+            let group = enz_radio_group_keyed("", &CHOICES, Some(&delete_data), |delete| {
+                Message::UninstallConfirmEvent(ConfirmDialogEvent::CheckboxToggled(*delete))
+            })
+            .id("store-uninstall-data-choice".into())
+            .aria_label("App data")
+            .orientation(Orientation::Vertical)
+            .spacing(10.0)
+            .into_element();
+            content = content.push(group);
+        }
+
+        let actions = row![
+            Space::new().width(Length::Fill),
+            enz_button(
+                crate::i18n::label("Cancel"),
+                Message::UninstallConfirmEvent(ConfirmDialogEvent::Resolved(
+                    DismissCause::CancelAction,
+                )),
+            )
+            .kind(ButtonKind::Quiet)
+            .id("store-uninstall-cancel".into())
+            .into_element(),
+            enzui_widgets::keyboard_capture::keyboard_precapture(
+                enz_button(
+                    label,
+                    Message::UninstallConfirmEvent(ConfirmDialogEvent::Resolved(
+                        DismissCause::DefaultAction,
+                    )),
+                )
+                .kind(ButtonKind::Destructive)
+                .enabled(self.uninstall_running.is_some())
+                .id("store-uninstall-confirm".into())
+                .into_element(),
+                |key, _| *key == iced::keyboard::Key::Named(iced::keyboard::key::Named::Enter),
+            ),
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center);
+
+        let body = column![content, actions].spacing(20).width(Length::Fill);
+
+        let surface = enz_modal_surface(body.into())
+            .padding(20.0)
+            .width(Length::Fixed(420.0))
+            .tokens(ModalSurfaceTokens::from_palette(palette))
+            .into_element();
+
+        enz_modal_host(background, Some(surface), |event| {
+            Message::UninstallConfirmEvent(ConfirmDialogEvent::from_host(event))
+        })
+        .label(title)
+        .into_element()
     }
 
     /// The bottom-right stack: the "Store is still open" notice (its Retry

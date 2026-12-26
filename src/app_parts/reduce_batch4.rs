@@ -166,12 +166,40 @@ impl Store {
         // The guard: a removal opens a dialog, it does not remove.
         // Only offer per-user data deletion when removing the last installed copy;
         // a surviving system copy still uses the user's app data directory.
-        let checkbox = (!self.system_copy_survives_removal(&id)).then(|| {
+        let scope = self.installed_scope(&id);
+        if let Some(reason) = self.action_authorization(&id, OpKind::Uninstall).refusal() {
+            return self.refuse_operation(&id, &name, OpKind::Uninstall, reason.reason.into());
+        }
+        let other_copy_remains = self.system_copy_survives_removal(&id);
+        let checkbox = (!other_copy_remains).then(|| {
             enzui_core::confirm::ConfirmCheckbox::new(crate::i18n::label("Also delete app data"))
         });
-        self.pending_uninstall = Some((id, name));
+        self.pending_uninstall_web_apps = if id == "dev.enzim.Browser" && !other_copy_remains {
+            count_browser_web_apps()
+        } else {
+            0
+        };
+        self.pending_uninstall_ref = crate::removal::installed_ref(&self.installed, &id, &scope);
+        self.pending_uninstall_scope = scope;
+        self.pending_uninstall = Some((id.clone(), name));
         self.confirm_state = enzui_core::confirm::ConfirmState::new(checkbox);
-        Task::none()
+        self.uninstall_check += 1;
+        let serial = self.uninstall_check;
+        self.uninstall_running = None;
+        let program = self.flatpak_program.clone();
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    crate::cli_remove::is_flatpak_running(
+                        &id,
+                        &services::ProcessFlatpakExecutor::for_program(&program),
+                    )
+                })
+                .await
+                .unwrap_or_else(|_| Err("Could not check whether this app is running.".into()))
+            },
+            move |result| Message::UninstallChecked(serial, result),
+        )
     }
 
     pub(crate) fn batch4_uninstall_confirm_event(
@@ -188,9 +216,35 @@ impl Store {
                 );
                 let result = state.snapshot(cause);
                 let pending = self.pending_uninstall.take();
+                let confirmed_scope = std::mem::replace(
+                    &mut self.pending_uninstall_scope,
+                    services::InstallScope::Unknown,
+                );
+                self.pending_uninstall_web_apps = 0;
                 match (result.is_confirmed(), pending) {
                     (true, Some((id, name))) => {
-                        self.start_uninstall(id, name, result.confirmed_and_checked())
+                        if self.pending_uninstall_ref.is_none()
+                            || self.installed_scope(&id) != confirmed_scope
+                            || self.pending_uninstall_ref
+                                != crate::removal::installed_ref(
+                                    &self.installed,
+                                    &id,
+                                    &confirmed_scope,
+                                )
+                            || self.uninstall_running.is_none()
+                            || result.confirmed_and_checked()
+                                && self.system_copy_survives_removal(&id)
+                        {
+                            return self.refuse_operation(
+                                &id,
+                                &name,
+                                OpKind::Uninstall,
+                                "The installation changed. Try again.".into(),
+                            );
+                        }
+                        let delete = result.confirmed_and_checked()
+                            && !self.system_copy_survives_removal(&id);
+                        self.start_uninstall(id, name, delete, self.uninstall_running == Some(true))
                     }
                     _ => Task::none(),
                 }
@@ -512,4 +566,35 @@ impl Store {
     pub(crate) fn batch4_add_remote_cancelled(&mut self) -> Task<Message> {
         self.dismiss_add_remote(enzui_core::modal::DismissCause::CancelAction)
     }
+}
+
+fn count_browser_web_apps() -> usize {
+    let Some(dir) = std::env::var_os("XDG_DATA_HOME")
+        .filter(|v| !v.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .filter(|v| !v.is_empty())
+                .map(|h| std::path::PathBuf::from(h).join(".local/share"))
+        })
+        .map(|d| d.join("xdg-desktop-portal/applications"))
+    else {
+        return 0;
+    };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .and_then(|name| name.strip_prefix("dev.enzim.Browser.WebApp.w"))
+                .and_then(|rest| rest.strip_suffix(".desktop"))
+                .is_some_and(|hex| {
+                    hex.len() == 16 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+                })
+        })
+        .count()
 }

@@ -299,6 +299,8 @@ impl Store {
             Message::LibraryScrolled(offset) => self.batch3_library_scrolled(offset),
 
             // ---- loads ---------------------------------------------------
+            Message::RefreshInstalled if self.loading_installed || self.closing => Task::none(),
+            Message::RefreshInstalled => self.start_installed_read(),
             Message::RefreshRequested => self.batch3_refresh_requested(),
 
             Message::OwnedInstalledLoaded { request, result } => {
@@ -383,6 +385,21 @@ impl Store {
 
             Message::UninstallConfirmRequested(id, name) => {
                 self.batch4_uninstall_confirm_requested(id, name)
+            }
+            Message::UninstallChecked(serial, result) => {
+                if serial != self.uninstall_check || self.pending_uninstall.is_none() {
+                    return Task::none();
+                }
+                match result {
+                    Ok(running) => {
+                        self.uninstall_running = Some(running);
+                        Task::none()
+                    }
+                    Err(error) => {
+                        let (id, name) = self.pending_uninstall.take().unwrap();
+                        self.refuse_operation(&id, &name, OpKind::Uninstall, error)
+                    }
+                }
             }
             Message::UninstallConfirmEvent(event) => self.batch4_uninstall_confirm_event(event),
             Message::FocusNext => self.batch4_focus_next(),

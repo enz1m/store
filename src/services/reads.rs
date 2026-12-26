@@ -15,7 +15,7 @@ pub(crate) fn list_installed_with_fixture(fixture: bool) -> Result<Vec<AppEntry>
 // Requested columns and parser indices must change together; missing installation data stays Unknown.
 const INSTALLED_COLUMNS_ARG: &str = "--columns=application,name,version,branch,origin,size,installation,description,arch:f,active:f";
 
-fn list_installed_with_executor(
+pub(crate) fn list_installed_with_executor(
     fixture: bool,
     executor: &dyn FlatpakExecutor,
 ) -> Result<Vec<AppEntry>, String> {

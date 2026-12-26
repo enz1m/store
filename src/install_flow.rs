@@ -165,6 +165,7 @@ fn label_count(nodes: &[CollectedNode], label: &str) -> usize {
 
 // Confirm a pending uninstall through the real dialog resolution.
 fn confirm_pending_uninstall(store: &mut Store) {
+    let _ = store.update(Message::UninstallChecked(store.uninstall_check, Ok(false)));
     let _ = store.update(Message::UninstallConfirmEvent(
         enzui_widgets::confirm_dialog::ConfirmDialogEvent::Resolved(
             enzui_core::modal::DismissCause::DefaultAction,

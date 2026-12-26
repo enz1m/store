@@ -8,6 +8,8 @@ mod i18n;
 mod bounded_image;
 
 mod catalog;
+mod cli_remove;
+mod removal;
 
 #[cfg(test)]
 mod catalog_tests;
@@ -127,6 +129,9 @@ use iced::{Element, Subscription, Task, advanced::widget::operate};
 const STORE_ACTIVITY_PROVIDER: ProviderId = ProviderId("store");
 
 fn classify_event(event: &iced::Event, status: iced::event::Status) -> Option<Message> {
+    if matches!(event, iced::Event::Window(iced::window::Event::Focused)) {
+        return Some(Message::RefreshInstalled);
+    }
     enzui_core::focus::traversal_from_event(event, status).map(|traversal| match traversal {
         Traversal::Next => Message::FocusNext,
         Traversal::Previous => Message::FocusPrevious,
@@ -324,6 +329,9 @@ impl Drop for Store {
 // ---------------------------------------------------------------------------
 
 fn main() -> iced::Result {
+    if let Some(code) = cli_remove::maybe_run() {
+        std::process::exit(code);
+    }
     enzui_core::crash_report::CrashReporter::for_app("enzim-store", env!("CARGO_PKG_VERSION"));
     i18n::localizer().scope(run_store)
 }

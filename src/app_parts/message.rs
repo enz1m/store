@@ -245,6 +245,7 @@ pub(crate) enum Message {
 
     // data loads
     RefreshRequested,
+    RefreshInstalled,
 
     OwnedInstalledLoaded {
         request: u64,
@@ -324,6 +325,7 @@ pub(crate) enum Message {
     UpdateRequested(String, String),
     UpdateAllRequested,
     UninstallConfirmRequested(String, String),
+    UninstallChecked(u64, Result<bool, String>),
     UninstallConfirmEvent(ConfirmDialogEvent),
     OperationEvent(flatpak::OpEvent),
     OperationPoll,
@@ -511,6 +513,7 @@ impl enzui_core::crash_report::MessageKind for Message {
             Self::AutomaticUpdatesSaved(..) => "AutomaticUpdatesSaved",
             Self::LibraryScrolled(..) => "LibraryScrolled",
 
+            Self::RefreshInstalled => "RefreshInstalled",
             Self::RefreshRequested => "RefreshRequested",
 
             Self::OwnedInstalledLoaded { .. } => "InstalledLoaded",
@@ -540,6 +543,7 @@ impl enzui_core::crash_report::MessageKind for Message {
             Self::UpdateRequested(..) => "UpdateRequested",
             Self::UpdateAllRequested => "UpdateAllRequested",
             Self::UninstallConfirmRequested(..) => "UninstallConfirmRequested",
+            Self::UninstallChecked(..) => "UninstallChecked",
             Self::UninstallConfirmEvent(..) => "UninstallConfirmEvent",
             Self::OperationEvent(..) => "OperationEvent",
             Self::OperationPoll => "OperationPoll",

@@ -92,6 +92,7 @@ fn every_flatpak_effect_boundary_rejects_invalid_app_id_before_execution() {
         services::uninstall_streaming(
             never_spawn,
             "--reset",
+            "--reset",
             scope,
             false,
             &cancellation,
@@ -102,6 +103,7 @@ fn every_flatpak_effect_boundary_rejects_invalid_app_id_before_execution() {
     assert_eq!(
         services::uninstall_streaming(
             never_spawn,
+            "--reset",
             "--reset",
             scope,
             true,

@@ -157,6 +157,40 @@ impl InstallScope {
     }
 }
 
+/// Authoritative installation scope for `app_id`, preferring user scope on dual installs.
+pub(crate) fn installed_scope_for(installed: &[AppEntry], app_id: &str) -> InstallScope {
+    let mut first = InstallScope::Unknown;
+    let mut seen = false;
+    for entry in installed.iter().filter(|entry| entry.id == app_id) {
+        if entry.install_scope == InstallScope::User {
+            return InstallScope::User;
+        }
+        if !seen {
+            first = entry.install_scope.clone();
+            seen = true;
+        }
+    }
+    first
+}
+
+/// Whether removing `app_id` from `target` leaves another installation copy behind.
+pub(crate) fn other_copy_survives_removal_for(
+    installed: &[AppEntry],
+    app_id: &str,
+    target: &InstallScope,
+) -> bool {
+    *target != InstallScope::Unknown
+        && installed
+            .iter()
+            .any(|e| e.id == app_id && e.install_scope != *target && e.install_scope != InstallScope::Unknown)
+}
+
+/// Whether removing `app_id` only removes one copy over another surviving installation.
+pub(crate) fn system_copy_survives_removal_for(installed: &[AppEntry], app_id: &str) -> bool {
+    let target = installed_scope_for(installed, app_id);
+    other_copy_survives_removal_for(installed, app_id, &target)
+}
+
 /// Authorize reinstalling a removed app from the source recorded at removal.
 /// Only the same-named user remote with the same URL qualifies; a removed,
 /// renamed, re-pointed or system-only remote refuses as an unknown repository.

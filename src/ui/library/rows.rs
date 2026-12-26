@@ -61,7 +61,11 @@ pub(crate) fn installed_row<'a>(
     let row_detail_message = detail_message.clone();
 
     // Offered controls and reducer mutations must use the same authoritative installation decision.
-    let mutation = entry.install_scope.mutation();
+    let mutation = if entry.also_installed_in.contains(&entry.install_scope) {
+        crate::services::Authorization::Refused(crate::removal::MULTIPLE)
+    } else {
+        entry.install_scope.mutation()
+    };
 
     let mut actions = row![]
         .spacing(SpaceToken::Space3.px())

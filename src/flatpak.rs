@@ -33,6 +33,8 @@ pub(crate) struct Operation {
     pub scope: services::MutationScope,
     /// When removing an app, also delete its per-user data directory (`--delete-data`).
     pub delete_data: bool,
+    pub removal_ref: Option<String>,
+    pub close_running: bool,
     pub(crate) reviewed_install: Option<services::install_review::ReviewedInstall>,
 }
 
@@ -193,6 +195,8 @@ fn operation_stream(
             kind,
             scope,
             delete_data,
+            removal_ref,
+            close_running,
             reviewed_install,
         } = op;
         let progress_cancellation = worker_cancellation.clone();
@@ -216,10 +220,13 @@ fn operation_stream(
             }
         };
         let mut removed_unused = 0;
+        let mut removal_note = None;
         let direct = reviewed_install
             .as_ref()
             .filter(|review| review.direct_plan.is_some());
+        let guard = crate::removal::operation_guard(&id.app_id);
         let result = match kind {
+            _ if guard.is_err() => Err(guard.unwrap_err().into()),
             OpKind::Install | OpKind::Update if let Some(review) = direct => {
                 services::direct_review::deploy(
                     &program,
@@ -258,15 +265,21 @@ fn operation_stream(
             )
             .map_err(services::Failure::from),
             OpKind::Update => Err("Update requires a resolved permission review".into()),
-            OpKind::Uninstall => services::uninstall_streaming(
+            OpKind::Uninstall => crate::removal::uninstall(
                 &program,
-                &id.app_id,
+                crate::removal::RemovalRequest {
+                    app_id: &id.app_id,
+                    reviewed_ref: removal_ref.as_deref().unwrap_or_default(),
+                    delete_data,
+                    close_running,
+                },
                 scope,
-                delete_data,
+                &services::ProcessFlatpakExecutor::for_program(&program),
                 &worker_cancellation,
                 &mut sink,
             )
-            .map(|()| {
+            .map(|note| {
+                removal_note = note;
                 removed_unused =
                     services::remove_unused_user_refs(&program, scope, &worker_cancellation);
             })
@@ -274,6 +287,7 @@ fn operation_stream(
         };
         drop(sink);
         let terminal = match result {
+            Ok(()) if let Some(note) = removal_note => OperationTerminal::SucceededNoted(note),
             Ok(()) if removed_unused > 0 => OperationTerminal::SucceededNoted(crate::i18n::format(
                 crate::i18n::localizer(),
                 "Unused runtimes removed: {count}",

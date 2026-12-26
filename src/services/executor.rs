@@ -237,6 +237,10 @@ impl Default for ProcessFlatpakExecutor {
 }
 
 impl ProcessFlatpakExecutor {
+    pub(crate) fn for_program(program: &std::path::Path) -> Self {
+        Self {program:program.to_owned(), ..Self::default()}
+    }
+
     fn cancellable(cancellation: OperationCancellation) -> Self {
         Self {
             cancellation,

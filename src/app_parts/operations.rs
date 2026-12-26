@@ -241,7 +241,7 @@ impl Store {
         name: String,
         kind: OpKind,
     ) -> Task<Message> {
-        self.start_operation_inner(app_id, name, kind, false)
+        self.start_operation_inner(app_id, name, kind, false, false)
     }
 
     pub(crate) fn start_uninstall(
@@ -249,8 +249,9 @@ impl Store {
         app_id: String,
         name: String,
         delete_data: bool,
+        close_running: bool,
     ) -> Task<Message> {
-        self.start_operation_inner(app_id, name, OpKind::Uninstall, delete_data)
+        self.start_operation_inner(app_id, name, OpKind::Uninstall, delete_data, close_running)
     }
 
     fn start_operation_inner(
@@ -259,6 +260,7 @@ impl Store {
         name: String,
         kind: OpKind,
         delete_data: bool,
+        close_running: bool,
     ) -> Task<Message> {
         // Consume a confirmation even on refusal. A later retry needs a new review.
         let confirmation = self.confirmed_install.take();
@@ -317,6 +319,8 @@ impl Store {
                 name,
                 kind,
                 scope,
+                removal_ref: self.pending_uninstall_ref.take(),
+                close_running,
                 delete_data: delete_data && kind == OpKind::Uninstall,
                 reviewed_install,
             },

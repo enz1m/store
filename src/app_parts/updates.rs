@@ -55,28 +55,11 @@ impl Store {
 
     // Use all installed rows so confirmation can disclose surviving system copies.
     pub(crate) fn system_copy_survives_removal(&self, app_id: &str) -> bool {
-        let removable = self.installed_scope(app_id) == services::InstallScope::User;
-        removable
-            && self
-                .installed
-                .iter()
-                .any(|e| e.id == app_id && e.install_scope.is_system_managed())
+        services::system_copy_survives_removal_for(&self.installed, app_id)
     }
 
-    // Prefer the mutable user installation; missing scope remains an explicit refusal.
     pub(crate) fn installed_scope(&self, app_id: &str) -> services::InstallScope {
-        let mut first = services::InstallScope::Unknown;
-        let mut seen = false;
-        for entry in self.installed.iter().filter(|entry| entry.id == app_id) {
-            if entry.install_scope == services::InstallScope::User {
-                return services::InstallScope::User;
-            }
-            if !seen {
-                first = entry.install_scope.clone();
-                seen = true;
-            }
-        }
-        first
+        services::installed_scope_for(&self.installed, app_id)
     }
 
     // Fresh installs resolve the origin against positively known repositories, not an absent installation.
@@ -171,7 +154,11 @@ impl Store {
             OpKind::Install => self.install_authorization(app_id),
 
             OpKind::Update => self.update_authorization(app_id),
-            OpKind::Uninstall => self.installed_scope(app_id).mutation(),
+            OpKind::Uninstall => crate::removal::authorization(
+                &self.installed,
+                app_id,
+                &self.installed_scope(app_id),
+            ),
         }
     }
 }

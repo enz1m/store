@@ -82,7 +82,7 @@ fn uninstall_confirm_offers_opt_in_delete_data_and_passes_flag_only_when_checked
     std::fs::write(
         &fake_flatpak,
         format!(
-            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\nexit 0\n",
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\nif [ \"$1\" = list ]; then printf 'org.test.Hero\\tHeroApp\\t1\\tstable\\tflathub\\t1 MB\\tuser\\tHero\\tx86_64\\tabc\\n'; fi\nexit 0\n",
             log_path.display()
         ),
     )
@@ -94,10 +94,10 @@ fn uninstall_confirm_offers_opt_in_delete_data_and_passes_flag_only_when_checked
         let _ = std::fs::remove_file(&log_path);
         let mut s = browse_store();
         s.flatpak_program = fake_flatpak.clone();
-        let _ = s.update(Message::InstalledLoaded(Ok(vec![installed_user(
-            "org.test.Hero",
-            "HeroApp",
-        )])));
+        let mut installed = installed_user("org.test.Hero", "HeroApp");
+        installed.deployed_arch = "x86_64".into();
+        installed.branch = "stable".into();
+        let _ = s.update(Message::InstalledLoaded(Ok(vec![installed])));
         let _ = s.update(Message::UninstallConfirmRequested(
             "org.test.Hero".into(),
             "HeroApp".into(),
@@ -106,18 +106,21 @@ fn uninstall_confirm_offers_opt_in_delete_data_and_passes_flag_only_when_checked
             !s.confirm_state.is_checked(),
             "app-data deletion must default to unchecked"
         );
+        let _ = s.update(Message::UninstallChecked(s.uninstall_check, Ok(false)));
         let before_nodes = nodes(&s);
         assert_eq!(
-            role_count(&before_nodes, Role::CheckBox, "Also delete app data"),
+            role_count(&before_nodes, Role::RadioButton, "Keep app data"),
             1,
-            "confirm dialog must present the opt-in delete-data checkbox"
+            "confirm dialog must present the Keep app data choice"
+        );
+        assert_eq!(
+            role_count(&before_nodes, Role::RadioButton, "Delete app data"),
+            1,
+            "confirm dialog must present the Delete app data choice"
         );
         assert!(
-            crate::catalog_tests::render_finds(
-                &s,
-                "settings and data in your home folder are kept"
-            ),
-            "unchecked dialog must explain that settings and data are kept"
+            crate::catalog_tests::render_finds(&s, "Your app data stays"),
+            "default dialog must explain that settings and data are kept"
         );
 
         if check_delete_data {
@@ -126,9 +129,8 @@ fn uninstall_confirm_offers_opt_in_delete_data_and_passes_flag_only_when_checked
             ));
             assert!(s.confirm_state.is_checked());
             assert!(
-                crate::catalog_tests::render_finds(&s, "permanently deletes")
-                    && crate::catalog_tests::render_finds(&s, "home folder"),
-                "checked dialog must explain what is permanently deleted"
+                crate::catalog_tests::render_finds(&s, "deletes your app data"),
+                "delete-data choice must explain what is permanently deleted"
             );
         }
 
@@ -178,7 +180,7 @@ fn uninstall_confirm_offers_opt_in_delete_data_and_passes_flag_only_when_checked
         .find(|line| line.starts_with("uninstall --user -y"))
         .expect("uninstall invocation logged");
     assert!(
-        delete_line.contains("--delete-data -- org.test.Hero"),
+        delete_line.contains("--delete-data -- app/org.test.Hero/x86_64/stable"),
         "checked removal must pass --delete-data: {delete_line}"
     );
 }
