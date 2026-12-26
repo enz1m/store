@@ -118,3 +118,61 @@ pub(crate) fn launch_installed_with(
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
+
+
+pub(crate) fn launch_system_app(
+    app_id: &str,
+    cancellation: &OperationCancellation,
+) -> Result<(), String> {
+    crate::flatpak_args::validate_app_id(app_id)?;
+    let desktop = format!("/usr/share/applications/{app_id}.desktop");
+    // gio exits once the app has started, which must not take the app with it.
+    let mut args: Vec<String> = [
+        "--user",
+        "--property=KillMode=process",
+        "--collect",
+        "--quiet",
+        "--service-type=exec",
+        "--expand-environment=no",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+    for key in [
+        "DISPLAY",
+        "WAYLAND_DISPLAY",
+        "XDG_RUNTIME_DIR",
+        "DBUS_SESSION_BUS_ADDRESS",
+        "XDG_CURRENT_DESKTOP",
+        "XDG_SESSION_TYPE",
+    ] {
+        if let Ok(value) = std::env::var(key) {
+            args.push(format!("--setenv={key}={value}"));
+        }
+    }
+    args.extend([
+        "--".into(),
+        "/usr/bin/gio".into(),
+        "launch".into(),
+        desktop,
+    ]);
+    let failure =
+        || "Could not open this app. Refresh the installed apps and try again.".to_owned();
+    let executable =
+        process::resolve_authority(Path::new("/usr/bin/systemd-run")).map_err(|_| failure())?;
+    let request = process::build_request(
+        executable,
+        &args,
+        process_transport::StdinPolicy::Null,
+        65536,
+        8192,
+        Duration::from_secs(15),
+        process::FLATPAK_ENV_ALLOWLIST,
+    )
+    .map_err(|_| failure())?;
+    let output = process::run_owned(request, cancellation).map_err(|_| failure())?;
+    if !output.status.success() {
+        return Err(failure());
+    }
+    Ok(())
+}

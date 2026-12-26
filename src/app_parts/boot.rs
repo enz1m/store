@@ -31,12 +31,6 @@ impl Store {
         (store, task)
     }
 
-    // Explicit fixture selection avoids changing global environment in concurrent tests.
-    #[cfg(test)]
-    pub(crate) fn boot_settled(fixture_settled: bool) -> (Self, Task<Message>) {
-        Self::boot_settled_at(services::dirs_fallback(), fixture_settled, None)
-    }
-
     // A test boot at a literal scratch data directory: the injected roots are
     // installed for the stateless service helpers, then the shared core runs.
     #[cfg(test)]
@@ -211,6 +205,7 @@ impl Store {
             catalog_cache_load_error: None,
             recently_uninstalled: Vec::new(),
             search_query: boot_query,
+            about_open: false,
             titlebar_overflow_open: false,
             library_query: String::new(),
             recent_searches,

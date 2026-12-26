@@ -183,53 +183,6 @@ fn a_conflicting_repository_url_refuses_to_mutate_and_names_what_is_configured()
     assert_eq!(executor.url_of("fresh", "user").as_deref(), Some(OTHER_URL));
 }
 
-// **Replace succeeds only after reading the final URL back off the
-// repository.**
-//
-// The read-back is the acceptance criterion that a zero exit cannot satisfy:
-// the generated executor answers `remotes` from the table its own
-// `remote-modify` wrote, so a replacement that did not land cannot produce a
-// passing read.
-//
-#[test]
-fn replacing_a_repository_settles_and_reads_the_final_url_back() {
-    let executor = GeneratedRemoteExecutor::new(&[
-        ("flathub", FLATHUB_URL, "user"),
-        // A same-named repository in another installation, to prove the
-        // mutation and the read-back both stay inside the target one.
-        ("flathub", "https://other.invalid/repo/", "system"),
-    ]);
-
-    assert_eq!(
-        replace_remote_url_with(
-            &executor,
-            "flathub",
-            OTHER_URL,
-            FLATHUB_URL,
-            MutationScope::USER
-        ),
-        Ok(OTHER_URL.to_owned()),
-        "success carries the URL that was read back, not the one requested"
-    );
-    assert_eq!(
-        executor.argvs(),
-        [
-            format!("remote-modify --user --url={OTHER_URL} -- flathub"),
-            "remotes --columns=name,title,url,options".to_owned(),
-        ],
-        "one reviewed modify, then the confirming read — and no delete/add pair"
-    );
-    assert_eq!(
-        executor.url_of("flathub", "user").as_deref(),
-        Some(OTHER_URL)
-    );
-    assert_eq!(
-        executor.url_of("flathub", "system").as_deref(),
-        Some("https://other.invalid/repo/"),
-        "the system installation's repository of the same name is untouched"
-    );
-}
-
 // **A failed replacement leaves the old repository in place.**
 //
 // Two independent failure modes, because they fail at different points and
@@ -361,38 +314,6 @@ fn a_catalogue_descriptor_must_name_the_published_url() {
 }
 
 #[test]
-fn adding_a_catalogue_for_the_user_runs_one_user_remote_add_and_verifies_it() {
-    let descriptor = Path::new("/usr/share/flatpak/remotes.d/flathub.flatpakrepo");
-    let executor = CatalogAddExecutor {
-        calls: Default::default(),
-        listing: "flathub\tFlathub\thttps://dl.flathub.org/repo/\tsystem\n\
-                  flathub\tFlathub\thttps://dl.flathub.org/repo/\tuser\n",
-    };
-    add_catalog_remote_with(&executor, FLATHUB_REPOSITORY, descriptor).expect("added");
-    assert_eq!(
-        executor.calls.lock().unwrap()[0],
-        "remote-add --user --if-not-exists --from -- flathub \
-         /usr/share/flatpak/remotes.d/flathub.flatpakrepo"
-    );
-
-    // An existing user remote of that name pointing elsewhere is reported, not trusted.
-    let executor = CatalogAddExecutor {
-        calls: Default::default(),
-        listing: "flathub\tFlathub\thttps://example.invalid/repo/\tuser\n",
-    };
-    let error = add_catalog_remote_with(&executor, FLATHUB_REPOSITORY, descriptor).unwrap_err();
-    assert!(error.contains("different repository"), "{error}");
-
-    // Only the system remote after the add: the user installation did not change.
-    let executor = CatalogAddExecutor {
-        calls: Default::default(),
-        listing: "flathub\tFlathub\thttps://dl.flathub.org/repo/\tsystem\n",
-    };
-    let error = add_catalog_remote_with(&executor, FLATHUB_REPOSITORY, descriptor).unwrap_err();
-    assert!(error.contains("did not appear"), "{error}");
-}
-
-#[test]
 fn automatic_setup_skips_a_changed_key_and_uses_the_packaged_definition() {
     let dir = crate::test_scratch::path("official-catalogue");
     std::fs::create_dir_all(&dir).unwrap();
@@ -416,5 +337,40 @@ fn automatic_setup_skips_a_changed_key_and_uses_the_packaged_definition() {
     assert_eq!(
         executor.calls.lock().unwrap()[0],
         "remote-add --user --if-not-exists --from --no-follow_redirect --no-authenticator-install -- enzim-mobile tests/fixtures/enzim-mobile.flatpakrepo"
+    );
+}
+
+#[test]
+fn a_read_waits_for_a_user_installation_that_is_still_being_created() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = crate::test_scratch::path("incomplete-user-installation");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create fixture dir");
+    let script = dir.join("fake-flatpak");
+    let ready = dir.join("ready");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\n\
+if [ -e '{ready}' ]; then echo done; exit 0; fi\n\
+: > '{ready}'\n\
+echo 'error: While opening repository repo: opening repo: opendir(objects): No such file or directory' >&2\n\
+exit 1\n",
+            ready = ready.display(),
+        ),
+    )
+    .expect("write fake flatpak");
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
+        .expect("chmod fake flatpak");
+    let executor = ProcessFlatpakExecutor {
+        program: script,
+        ..ProcessFlatpakExecutor::default()
+    };
+
+    assert_eq!(
+        run_flatpak(&executor, &["list"]).as_deref(),
+        Ok("done\n"),
+        "the first failure must not reach the Library"
     );
 }

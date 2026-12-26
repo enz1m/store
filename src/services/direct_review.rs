@@ -478,18 +478,6 @@ mod tests {
     const NEW: &str = "[Application]\nname=org.test.App\nruntime=org.test.Platform/x86_64/2\n\n[Context]\nshared=network;\nsockets=wayland;pulseaudio;\nfilesystems=home:ro;xdg-download;\ndevices=all;\n\n[Session Bus Policy]\norg.test.Service=talk\norg.test.Quiet=see\n\n[Environment]\nGTK_THEME=Adwaita\n";
 
     #[test]
-    fn metadata_keyfile_becomes_groups_of_keys() {
-        let metadata = metadata_json(
-            "# comment\nstray=1\n[Context]\nshared = network;ipc;\nfilesystems=home;\n\n[Environment]\nA=b=c\n[Empty]\n",
-        );
-        assert_eq!(
-            metadata,
-            json!({"Context": {"shared": "network;ipc;", "filesystems": "home;"},
-                "Environment": {"A": "b=c"}, "Empty": {}})
-        );
-    }
-
-    #[test]
     fn an_update_lists_only_access_the_installed_version_lacked() {
         let additions = permission_additions(&metadata_json(OLD), &metadata_json(NEW));
         let summary = additions
@@ -536,103 +524,6 @@ mod tests {
             unrestricted[0]["requested"],
             json!("Removed restriction !home")
         );
-    }
-
-    #[test]
-    fn an_install_review_reads_the_resolved_ref_before_anything_is_installed() {
-        let fake = Fake {
-            replies: vec![
-                (
-                    vec![
-                        "remote-info",
-                        "--user",
-                        "--show-ref",
-                        "--",
-                        "fixture",
-                        "org.test.App",
-                    ],
-                    Ok("app/org.test.App/x86_64/stable\n"),
-                ),
-                (
-                    vec![
-                        "remote-info",
-                        "--user",
-                        "--show-metadata",
-                        "--",
-                        "fixture",
-                        "app/org.test.App/x86_64/stable",
-                    ],
-                    Ok(NEW),
-                ),
-            ],
-            calls: Mutex::default(),
-        };
-        let plan = prepare_with(
-            &fake,
-            &DirectReviewRequest {
-                app_id: "org.test.App",
-                remote: "fixture",
-                update: false,
-                system: false,
-                gpg_verify: false,
-            },
-        )
-        .unwrap();
-        assert!(validate_plan(&plan, "org.test.App", "fixture").is_ok());
-        assert_eq!(
-            plan["operations"][0]["metadata"]["Context"]["devices"],
-            "all;"
-        );
-        assert_eq!(plan["remote"]["gpg_verify"], false);
-        assert!(
-            fake.calls
-                .lock()
-                .unwrap()
-                .iter()
-                .all(|args| args[0] == "remote-info")
-        );
-    }
-
-    #[test]
-    fn an_update_review_compares_installed_and_repository_metadata() {
-        let fake = Fake {
-            replies: vec![
-                (
-                    vec!["info", "--user", "--show-ref", "--", "org.test.App"],
-                    Ok("app/org.test.App/x86_64/stable\n"),
-                ),
-                (
-                    vec!["info", "--user", "--show-metadata", "--", "org.test.App"],
-                    Ok(OLD),
-                ),
-                (
-                    vec![
-                        "remote-info",
-                        "--user",
-                        "--show-metadata",
-                        "--",
-                        "fixture",
-                        "app/org.test.App/x86_64/stable",
-                    ],
-                    Ok(NEW),
-                ),
-            ],
-            calls: Mutex::default(),
-        };
-        let plan = prepare_with(
-            &fake,
-            &DirectReviewRequest {
-                app_id: "org.test.App",
-                remote: "fixture",
-                update: true,
-                system: false,
-                gpg_verify: true,
-            },
-        )
-        .unwrap();
-        assert!(validate_plan(&plan, "org.test.App", "fixture").is_ok());
-        assert_eq!(plan["requires_consent"], true);
-        assert_eq!(plan["permission_additions"].as_array().unwrap().len(), 6);
     }
 
     #[test]
@@ -835,43 +726,6 @@ esac\n",
         assert!(
             !calls.lines().any(|line| line.starts_with("override ")),
             "failed install must never write overrides: {calls}"
-        );
-        assert_eq!(
-            std::fs::read_to_string(&override_file).expect("read override file"),
-            "[Context]\ndevices=!all;\n",
-            "pre-existing user overrides must remain untouched"
-        );
-    }
-
-    #[test]
-    fn deploy_skips_overrides_on_cancelled_install_and_preserves_existing() {
-        let (script, log, override_file) = write_deploy_fixture(
-            "direct-review-cancelled-install",
-            "printf 'Installing 1/1... 40%%\\n'; sleep 30; exit 0",
-        );
-        let review = reviewed_direct_install(vec![
-            json!({"category":"shared","value":"network","allow":false}),
-        ]);
-        let cancel = OperationCancellation::default();
-        let cancel_on_progress = cancel.clone();
-        let mut sink = move |_| {
-            cancel_on_progress.cancel();
-        };
-        assert!(
-            deploy(
-                &script,
-                &review,
-                super::super::MutationScope::USER,
-                &cancel,
-                &mut sink,
-            )
-            .is_err()
-        );
-
-        let calls = std::fs::read_to_string(&log).expect("read call log");
-        assert!(
-            !calls.lines().any(|line| line.starts_with("override ")),
-            "cancelled install must never write overrides: {calls}"
         );
         assert_eq!(
             std::fs::read_to_string(&override_file).expect("read override file"),

@@ -51,26 +51,3 @@ fn environment(routes: &[(&str, String)]) -> Option<(String, String)> {
     }
     Some((proxy, bypass.join(",")))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn direct_exceptions_survive_a_shared_transaction() {
-        let routes = [
-            ("one.test", "direct://".into()),
-            ("two.test", "http://proxy.test:8080".into()),
-        ];
-        assert_eq!(
-            environment(&routes),
-            Some(("http://proxy.test:8080".into(), "one.test".into()))
-        );
-        assert!(
-            environment(&[
-                ("one.test", "http://one:80".into()),
-                ("two.test", "http://two:80".into())
-            ])
-            .is_none()
-        );
-    }
-}

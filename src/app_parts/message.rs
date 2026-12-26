@@ -8,6 +8,7 @@ use super::*;
 
 #[derive(Clone, Debug)]
 pub(crate) enum Message {
+    AppAbout(enzui_widgets::about_dialog::AboutAction),
     #[cfg(test)]
     InstalledLoaded(Result<Vec<AppEntry>, String>),
     #[cfg(test)]
@@ -15,8 +16,6 @@ pub(crate) enum Message {
         generation: u64,
         scan: Box<services::UpdateScan>,
     },
-    #[cfg(test)]
-    CatalogLoaded(Box<catalog::CatalogLoad>),
 
     Theme(Box<ThemeEvent>),
 
@@ -436,8 +435,6 @@ impl enzui_core::crash_report::MessageKind for Message {
             Self::InstalledLoaded(..) => "InstalledLoaded",
             #[cfg(test)]
             Self::UpdatesLoaded { .. } => "UpdatesLoaded",
-            #[cfg(test)]
-            Self::CatalogLoaded(..) => "CatalogLoaded",
 
             Self::Theme(..) => "Theme",
             Self::Launched => "Launched",
@@ -586,6 +583,7 @@ impl enzui_core::crash_report::MessageKind for Message {
             Self::SearchPopupShowAll => "SearchPopupShowAll",
             Self::SearchScrolled(..) => "SearchScrolled",
             Self::CategoryScrolled(..) => "CategoryScrolled",
+            Self::AppAbout(_) => "AppAbout",
             Self::TitlebarOverflow(..) => "TitlebarOverflow",
             Self::WindowGesture(..) => "WindowGesture",
             Self::WindowState(..) => "WindowState",

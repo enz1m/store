@@ -19,8 +19,10 @@ use enzui_widgets::view_switcher::{
 use iced::widget::{Space, container};
 use iced::{Element, Length, Padding};
 
-// Keep a 44px titlebar drag target independent of compact control sizes.
-pub(crate) const NAV_ROW_HEIGHT: f32 = 44.0;
+// As high as a titlebar, because the row is a drag target too.
+pub(crate) fn nav_row_height() -> f32 {
+    enzui_widgets::title_bar::titlebar_height()
+}
 
 /// Return horizontal bar padding in logical pixels.
 pub(crate) fn bar_padding_x() -> f32 {
@@ -245,7 +247,8 @@ fn icon_action<'a>(
             .with_enabled(enabled),
         move |action, _| {
             enz_toolbar_icon(icon, action.message().clone())
-                .label(action.label())
+                .aria_label(action.label())
+                .tooltip("")
                 .enabled(action.is_enabled())
                 .active(active)
                 .id(iced::advanced::widget::Id::new(id))
@@ -369,7 +372,8 @@ fn search_action(store: &crate::Store) -> ActionItem<'_, Message> {
             .with_icon(Icon::named("search")),
         move |action, _| {
             let trigger = enz_toolbar_icon("search", action.message().clone())
-                .label(action.label())
+                .aria_label(action.label())
+                .tooltip("")
                 .active(open)
                 .id(iced::advanced::widget::Id::new(id));
             let content = open.then(|| crate::ui::search_popup::content(store));
@@ -399,7 +403,8 @@ pub(crate) fn titlebar(store: &crate::Store, width: f32) -> Element<'_, Message>
     if crate::ui::shell::shows_back(store) {
         bar = bar.leading(
             enz_toolbar_icon("arrow-left", Message::Back)
-                .label(crate::i18n::label("Back"))
+                .aria_label(crate::i18n::label("Back"))
+                .tooltip("")
                 .id(iced::advanced::widget::Id::new("store-back"))
                 .into_element(),
         );
@@ -456,6 +461,9 @@ pub(crate) fn titlebar(store: &crate::Store, width: f32) -> Element<'_, Message>
             &NavActivity::of(store),
         ));
     }
+    actions.push(crate::about::INFO.action(Message::AppAbout(
+        enzui_widgets::about_dialog::AboutAction::Show,
+    )));
     bar.actions(
         actions,
         Message::TitlebarOverflow(!store.titlebar_overflow_open),
@@ -480,7 +488,7 @@ pub(crate) fn stacked_nav_row<'a>(
     );
     container(nav_with_activity(route, mode, activity))
         .width(Length::Fill)
-        .height(Length::Fixed(NAV_ROW_HEIGHT))
+        .height(Length::Fixed(nav_row_height()))
         .padding(
             Padding::new(0.0)
                 .left(bar_padding_x())

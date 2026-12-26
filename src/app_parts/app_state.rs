@@ -144,6 +144,7 @@ pub(crate) struct Store {
 
     pub search_query: String,
     /// Whether the framework titlebar command menu is open.
+    pub about_open: bool,
     pub titlebar_overflow_open: bool,
     /// The Library-pane filter query. Filters the *installed* list by name/id
     /// only — it is a local filter over apps already on disk, distinct from the

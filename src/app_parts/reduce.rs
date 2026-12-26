@@ -70,9 +70,11 @@ impl Store {
             Message::UpdatesLoaded { generation, scan } => {
                 self.batch3_updates_loaded(generation, scan)
             }
-            #[cfg(test)]
-            Message::CatalogLoaded(load) => self.batch4_catalog_loaded(load),
 
+            Message::AppAbout(event) => {
+                self.titlebar_overflow_open = false;
+                event.update(&mut self.about_open)
+            }
             Message::TitlebarOverflow(open) => {
                 self.titlebar_overflow_open = open;
                 Task::none()

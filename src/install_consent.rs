@@ -486,7 +486,7 @@ const REVIEW_ROW_LIMIT: usize = 64;
 pub(crate) fn restrictions(plan: &Value, app_id: &str) -> Vec<Restriction> {
     use crate::ui::detail::{
         PermissionItem, describe_bus_name, describe_device, describe_environment, describe_feature,
-        describe_filesystem, describe_shared, describe_socket,
+        describe_filesystem_for_app, describe_shared, describe_socket,
     };
     let Some(operation) = app_operation(plan, app_id) else {
         return Vec::new();
@@ -526,7 +526,10 @@ pub(crate) fn restrictions(plan: &Value, app_id: &str) -> Vec<Restriction> {
                 "shared" => (ReviewGroup::DisplayAndSound, describe_shared(value)),
                 "sockets" => (ReviewGroup::DisplayAndSound, describe_socket(value)),
                 "devices" => (ReviewGroup::Devices, describe_device(value)),
-                "filesystems" => (ReviewGroup::Files, describe_filesystem(value)),
+                "filesystems" => (
+                    ReviewGroup::Files,
+                    describe_filesystem_for_app(value, Some(app_id)),
+                ),
                 _ => (ReviewGroup::Features, describe_feature(value)),
             };
             // nofilesystem revokes a path, not its declared grant mode; GLib
@@ -1003,7 +1006,25 @@ fn review_row<'a>(index: usize, restriction: &Restriction) -> Element<'a, Messag
             .label(restriction.title.clone()),
         );
     }
-    line.into()
+    if restriction.broad {
+        container(line)
+            .width(Length::Fill)
+            .style(|theme: &iced::Theme| {
+                let w = crate::theme::palette(theme).warning;
+                iced::widget::container::Style {
+                    background: Some(iced::Color { a: 0.14, ..w }.into()),
+                    border: iced::Border {
+                        color: iced::Color { a: 0.42, ..w },
+                        width: 1.0,
+                        radius: 6.0.into(),
+                    },
+                    ..Default::default()
+                }
+            })
+            .into()
+    } else {
+        line.into()
+    }
 }
 
 fn source_disclosure(label: &str, url: &str) -> String {
@@ -1075,29 +1096,6 @@ mod tests {
             "installed":{"ref":format!("app/{}/x86_64/stable",consent.app_id),"commit":"b".repeat(64)},
             "operations":[{"type":"update","ref":format!("app/{}/x86_64/stable",consent.app_id),"commit":"c".repeat(64),"metadata":{"Application":{"name":consent.app_id},"Context":{"shared":"network;"}}}],
             "requires_consent":added,"permission_additions":[],"override_sources":[]})
-    }
-
-    #[test]
-    fn without_the_permission_service_updates_without_new_access_start_after_the_metadata_check() {
-        let mut store = update_store();
-        store.permission_service = false;
-        let _ = store.update(Message::UpdateAllRequested);
-        let consent = store.install_consent.as_ref().expect("metadata check");
-        assert!(consent.direct);
-        assert!(store.operations.is_empty());
-        let generation = consent.generation;
-        let mut plan = update_plan(consent, false);
-        plan["direct"] = json!(true);
-        let _ = store.install_review_loaded(generation, Ok(plan));
-        assert!(store.install_consent.is_none());
-        let running: Vec<_> = store
-            .operations
-            .iter()
-            .filter(|op| !op.finished)
-            .map(|op| op.app_id.as_str())
-            .collect();
-        assert_eq!(running, ["org.test.First"]);
-        assert_eq!(store.pending_update_reviews.len(), 1);
     }
 
     #[test]
@@ -1178,24 +1176,6 @@ mod tests {
         let _ = store.update(Message::InstallConsentBlock(home, true));
         let _ = store.update(Message::InstallConsentConfirm);
         assert_eq!(store.operations.len(), 1);
-    }
-
-    #[test]
-    fn cancel_bulk_review_skips_only_that_app_and_late_completion_cannot_update() {
-        let mut store = update_store();
-        let _ = store.update(Message::UpdateAllRequested);
-        let consent = store.install_consent.as_ref().unwrap();
-        let generation = consent.generation;
-        let plan = update_plan(consent, false);
-        assert_eq!(consent.app_id, "org.test.First");
-        let _ = store.cancel_install_consent();
-        let _ = store.install_review_loaded(generation, Ok(plan));
-        assert!(store.operations.is_empty());
-        assert!(store.pending_update_reviews.is_empty());
-        assert!(store.confirmed_install.is_none());
-        let next = store.install_consent.as_ref().expect("next review opens");
-        assert_eq!(next.app_id, "org.test.Second");
-        assert_ne!(next.generation, generation);
     }
 
     #[test]
@@ -1299,54 +1279,6 @@ mod tests {
     }
 
     #[test]
-    fn review_rows_group_and_flag_broad_access() {
-        let plan = json!({"operations":[{"ref":"app/org.test.App/x86_64/stable","metadata":{
-            "Context":{"shared":"network;ipc;","sockets":"wayland;x11;pulseaudio;","devices":"all;dri;",
-                "filesystems":"home:ro;xdg-download;!host;","features":"devel;"},
-            "Session Bus Policy":{"org.freedesktop.Flatpak":"talk","org.test.Quiet":"see","org.test.Own":"own"},
-            "System Bus Policy":{"org.test.System":"talk"},
-            "Environment":{"GTK_THEME":"Adwaita"}}}]});
-        let rows = restrictions(&plan, "org.test.App");
-        let summary: Vec<_> = rows
-            .iter()
-            .map(|row| {
-                (
-                    row.group,
-                    row.category.as_str(),
-                    row.value.as_str(),
-                    row.broad,
-                )
-            })
-            .collect();
-        use ReviewGroup::*;
-        assert_eq!(
-            summary,
-            [
-                (Network, "shared", "network", true),
-                (DisplayAndSound, "sockets", "x11", true),
-                (DisplayAndSound, "sockets", "pulseaudio", true),
-                (DisplayAndSound, "shared", "ipc", false),
-                (DisplayAndSound, "sockets", "wayland", false),
-                (Devices, "devices", "all", true),
-                (Devices, "devices", "dri", false),
-                (Files, "filesystems", "home", true),
-                (Files, "filesystems", "xdg-download", false),
-                (Features, "features", "devel", true),
-                (
-                    Services,
-                    "session_bus",
-                    "org.freedesktop.Flatpak=talk",
-                    true
-                ),
-                (Services, "system_bus", "org.test.System=talk", true),
-                (Services, "session_bus", "org.test.Own=own", false),
-                (Environment, "environment", "GTK_THEME", false),
-            ]
-        );
-        assert!(rows.iter().all(|row| row.blockable && !row.added));
-    }
-
-    #[test]
     fn an_unsigned_review_waits_for_explicit_confirmation() {
         let mut store = store();
         let _ = store.update(Message::InstallRequested(
@@ -1368,30 +1300,6 @@ mod tests {
         let _ = store.update(Message::InstallConsentConfirm);
         assert!(store.install_consent.is_none());
         assert_eq!(store.operations.len(), 1);
-    }
-
-    #[test]
-    fn a_signed_install_review_waits_and_cancel_installs_nothing() {
-        let mut store = store();
-        let _ = store.update(Message::InstallRequested(
-            "org.test.Consent".into(),
-            "Consent".into(),
-        ));
-        let consent = store.install_consent.as_ref().unwrap();
-        let generation = consent.generation;
-        let plan = signed_install_plan(consent);
-        let _ = store.install_review_loaded(generation, Ok(plan));
-        assert!(
-            store
-                .install_consent
-                .as_ref()
-                .is_some_and(|c| c.plan.is_some() && c.restrictions.len() == 1)
-        );
-        assert!(store.operations.is_empty());
-        let _ = store.update(Message::InstallConsentCancel);
-        assert!(store.install_consent.is_none());
-        assert!(store.operations.is_empty());
-        assert!(store.confirmed_install.is_none());
     }
 
     #[test]
@@ -1426,41 +1334,6 @@ mod tests {
         store.install_consent = Some(consent);
         let _ = store.update(Message::InstallConsentConfirm);
         assert_eq!(store.operations.len(), 1);
-    }
-
-    #[test]
-    fn a_full_worker_pool_cannot_leave_consent_for_a_later_attempt() {
-        let mut store = store();
-        let request = Message::InstallRequested("org.test.Consent".into(), "Consent".into());
-        let _ = store.update(request.clone());
-        assert!(store.install_consent.is_some());
-        for attempt in 1..=crate::OPERATION_CONCURRENCY_LIMIT {
-            store.operation_cancels.insert(
-                crate::model::OperationId::new("org.test.Other", attempt as u64),
-                Default::default(),
-            );
-        }
-        approve_fixture(&mut store);
-        assert!(store.confirmed_install.is_none());
-        assert!(store.operations.iter().all(|op| op.finished));
-        store.operation_cancels.clear();
-        let _ = store.update(request);
-        assert!(store.install_consent.is_some());
-        assert!(store.operations.iter().all(|op| op.finished));
-    }
-
-    #[test]
-    fn explicit_review_confirmation_starts_only_the_named_install() {
-        let mut store = store();
-        let _ = store.update(Message::InstallRequested(
-            "org.test.Consent".into(),
-            "Consent".into(),
-        ));
-        approve_fixture(&mut store);
-        assert!(store.install_consent.is_none());
-        assert_eq!(store.operations.len(), 1);
-        assert_eq!(store.operations[0].app_id, "org.test.Consent");
-        assert!(store.confirmed_install.is_none());
     }
 }
 

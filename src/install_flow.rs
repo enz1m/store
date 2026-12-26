@@ -8,8 +8,8 @@ use crate::services::AppEntry;
 // ---------------------------------------------------------------------------
 
 use crate::services::{
-    Authorization, AvailableUpdate, InstallScope, MutationScope, REPOSITORY_UNKNOWN, RemoteInfo,
-    RemoteLoad, SYSTEM_MANAGED, SYSTEM_REMOTE_ONLY,
+    Authorization, AvailableUpdate, InstallScope, REPOSITORY_UNKNOWN, RemoteInfo, RemoteLoad,
+    SYSTEM_MANAGED,
 };
 use crate::{Message, Route, Store};
 

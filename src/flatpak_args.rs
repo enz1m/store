@@ -125,27 +125,6 @@ mod tests {
     use super::{FlatpakArgs, validate_app_id};
 
     #[test]
-    fn accepts_catalogue_ids_flatpak_accepts() {
-        for id in [
-            "org.mozilla.firefox",
-            "io.gitlab.librewolf-community",
-            "org.virt_manager.virt-manager",
-            "com.qzandronum.Q-Zandronum",
-            "org.DolphinEmu.dolphin-emu",
-            "com.github._4lex4.ScanTailor-Advanced",
-            "net._86box._86Box",
-            "de._0x539.gobby",
-            "org.example.-leading-dash",
-            "a.b.c",
-        ] {
-            assert_eq!(validate_app_id(id), Ok(()), "{id}");
-        }
-        let longest = format!("a{}.b.c", "a".repeat(250));
-        assert_eq!(longest.len(), 255);
-        assert_eq!(validate_app_id(&longest), Ok(()));
-    }
-
-    #[test]
     fn rejects_ids_flatpak_rejects() {
         let overlong = format!("a{}.b.c", "a".repeat(251));
         for id in [

@@ -54,7 +54,7 @@ pub(crate) use labels::{
 };
 pub(crate) use permission_list::{
     PermissionItem, describe_bus_name, describe_device, describe_environment, describe_feature,
-    describe_filesystem, describe_shared, describe_socket,
+    describe_filesystem_for_app, describe_shared, describe_socket,
 };
 use permission_list::{permission_badges, permission_groups};
 pub(crate) use pills::{

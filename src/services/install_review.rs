@@ -266,11 +266,28 @@ pub(crate) fn validate_plan(plan: &Value, app_id: &str, remote: &str) -> Result<
 const PROGRESS_FRAME_MAX_BYTES: usize = 1024;
 const STREAM_STDOUT_MAX_BYTES: usize = 128 * 101 * PROGRESS_FRAME_MAX_BYTES + 1024 * 1024;
 
+/// Why a confirmed installation failed. Older services give no reason.
+pub(crate) fn confirm_failure(result: &Value) -> super::Failure {
+    let message = match result["reason"].as_str() {
+        Some("out-of-space") => {
+            Some("There is not enough free disk space. Free some space and try again.")
+        }
+        reason @ Some("repository-unreachable") => reason_message(reason),
+        _ => None,
+    };
+    super::Failure {
+        message: message
+            .unwrap_or("Installation could not be verified. Any saved permission restrictions remain in place. Review the app before retrying.")
+            .into(),
+        fails_others: message.is_some(),
+    }
+}
+
 pub(crate) fn install(
     review: &ReviewedInstall,
     cancellation: &OperationCancellation,
     sink: super::ProgressSink<'_>,
-) -> Result<(), String> {
+) -> Result<(), super::Failure> {
     use enzui_services::process_transport::OutputStream;
     let mut body = json!({"schema_version":1,"method":if review.update {"update.confirm"} else {"install.confirm"},"stream":true,"app_id":review.app_id,"remote":review.remote,"review_token":review.token,"changes":review.changes});
     if !review.update {
@@ -353,7 +370,7 @@ pub(crate) fn install(
                 "installed"
             }
     {
-        return Err("Installation could not be verified. Any saved permission restrictions remain in place. Review the app before retrying.".into());
+        return Err(confirm_failure(&reply["result"]));
     }
     Ok(())
 }

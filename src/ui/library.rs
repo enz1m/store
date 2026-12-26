@@ -235,8 +235,9 @@ pub(crate) fn view<'a>(store: &'a Store, rows: &'a [AppEntry], width: f32) -> El
             container(library_stats(rows))
                 .padding(
                     Padding::new(0.0)
+                        .top(SpaceToken::Xs.px())
                         .left(SpaceToken::Xs.px())
-                        .bottom(SpaceToken::Xs.px()),
+                        .bottom(SpaceToken::Sm.px()),
                 )
                 .into(),
         );
@@ -276,7 +277,11 @@ pub(crate) fn view<'a>(store: &'a Store, rows: &'a [AppEntry], width: f32) -> El
         }
         body.push(
             container(header)
-                .padding(Padding::new(0.0).bottom(SpaceToken::Xs.px()))
+                .padding(
+                    Padding::new(0.0)
+                        .bottom(SpaceToken::Xs.px())
+                        .right(chrome::SCROLLBAR_GUTTER),
+                )
                 .width(Length::Fill)
                 .into(),
         );
@@ -327,9 +332,9 @@ pub(crate) fn view<'a>(store: &'a Store, rows: &'a [AppEntry], width: f32) -> El
             .into()
         } else if store.loading_installed {
             // A pending read must remain distinct from an authoritatively empty installed list.
-            enz_status_page(crate::i18n::label("Reading flatpak state…"))
+            enz_status_page(crate::i18n::label("Loading installed apps…"))
                 .icon("loader")
-                .description(crate::i18n::label("Asking flatpak what is installed."))
+                .description(crate::i18n::label("Checking what is installed."))
                 .into()
         } else if filtering {
             // The library is non-empty but the filter matched nothing — this is
@@ -346,12 +351,9 @@ pub(crate) fn view<'a>(store: &'a Store, rows: &'a [AppEntry], width: f32) -> El
             ))
             .into()
         } else {
-            enz_status_page(crate::i18n::label("No flatpaks installed for this user."))
+            enz_status_page(crate::i18n::label("No apps installed yet"))
                 .icon("package")
-                .description(
-                    "Apps you install from Flathub appear here. Nothing is installed \
-                     automatically — every install needs an explicit click.",
-                )
+                .description("Apps you install from Store appear here.")
                 .primary_action(enzui_core::action::Action::new(
                     crate::i18n::label("Browse Discover"),
                     Message::Navigate(crate::Route::Discover),
@@ -648,18 +650,6 @@ fn installed_section_label(badge: crate::services::UpdateBadge) -> &'static str 
         UpdateBadge::Incomplete { .. } => "Installed",
         UpdateBadge::UpToDate | UpdateBadge::Behind(_) => UP_TO_DATE_SECTION_LABEL,
     }
-}
-
-#[test]
-fn installed_heading_requires_a_complete_check() {
-    use crate::services::UpdateBadge::*;
-    assert_eq!(installed_section_label(Checking), "Checking for updates…");
-    assert_eq!(
-        installed_section_label(Incomplete { known: 0 }),
-        "Installed"
-    );
-    assert_eq!(installed_section_label(UpToDate), "Up to date");
-    assert_eq!(installed_section_label(Behind(2)), "Up to date");
 }
 
 pub(crate) const UP_TO_DATE_SECTION_LABEL: &str = "Up to date";

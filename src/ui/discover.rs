@@ -397,7 +397,8 @@ fn banner_open<'a>(
     )
     .enabled(
         store.launching_app.is_none()
-            && store.installed_scope(&entry.id) != crate::services::InstallScope::Unknown,
+            && (store.installed_scope(&entry.id) != crate::services::InstallScope::Unknown
+                || store.is_system_app(&entry.id)),
     )
     .into_element()
 }
@@ -516,18 +517,12 @@ fn featured_panel<'a>(
     // The icon with the action beside it, then the name, the summary and
     // the facts, each on a line of its own.
     let wide = density.shows_installs();
-    let mut install = Some(install);
-    let lead: Element<'a, Message> = if wide {
-        row![
-            chrome::app_icon(entry.icon_image.as_ref(), &entry.name, icon_px),
-            install.take().unwrap_or_else(|| Space::new().into()),
-        ]
-        .spacing(SpaceToken::Lg.px())
-        .align_y(Alignment::Center)
-        .into()
-    } else {
-        chrome::app_icon(entry.icon_image.as_ref(), &entry.name, icon_px)
-    };
+    let lead = row![
+        chrome::app_icon(entry.icon_image.as_ref(), &entry.name, icon_px),
+        install,
+    ]
+    .spacing(SpaceToken::Lg.px())
+    .align_y(Alignment::Center);
     let mut details = column![lead, name].spacing(SpaceToken::Sm.px());
     if !entry.summary.is_empty() {
         details = details.push(
@@ -564,32 +559,16 @@ fn featured_panel<'a>(
         )
         .into()
     } else {
-        let phone = enzui_widgets::phone::is_phone();
-        // a phone has no arrows to clear, and the action goes under the text (beside it, the
-        // text would have a few dozen pixels)
-        let inset = if phone { 20.0 } else { FEATURED_BANNER_INSET };
-        let identity: Element<'a, Message> = if phone {
-            column![details.width(Length::Fill), install.take().unwrap_or_else(|| Space::new().into())]
-                .spacing(SpaceToken::Sm.px())
-                .width(Length::Fill)
-                .into()
-        } else {
-            row![
-                details.width(Length::Fill),
-                install.take().unwrap_or_else(|| Space::new().into())
-            ]
-            .spacing(SpaceToken::Md.px())
-            .width(Length::Fill)
+        // a phone has no arrows to clear
+        let inset = if enzui_widgets::phone::is_phone() { 20.0 } else { FEATURED_BANNER_INSET };
+        column![details.width(Length::Fill), screenshot()]
+            .padding(
+                iced::Padding::new(0.0)
+                    .top(SpaceToken::Lg.px())
+                    .left(inset)
+                    .right(inset),
+            )
             .into()
-        };
-        column![identity, screenshot()]
-        .padding(
-            iced::Padding::new(0.0)
-                .top(SpaceToken::Lg.px())
-                .left(inset)
-                .right(inset),
-        )
-        .into()
     };
 
     let banner = enz_surface(content)

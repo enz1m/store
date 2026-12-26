@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.1.29 — 2026-12-23
+
+- The Library opens on a new account without an error.
+- Store says plainly when it can't read what is installed.
+- The featured app uses the full width in a narrow window.
+- Progress figures and category headings stay whole at larger text sizes.
+- Everything in the app grows with the text size you choose in Settings.
+- Menus are calmer and wide enough for their text, and tooltips appear only where an icon needs explaining.
+- The new texts are available in all supported languages.
+
+## Unreleased
+
+- The Library no longer shows an error the first time you open Store on a new account.
+
+## 0.1.28 — 2026-12-22
+
+- You can open built-in system apps from their Store page.
+- Apps with broad permissions are easier to spot.
+- You are told about system updates once, not twice.
+- Built-in apps keep running after you open them from the Store and then close it.
+
+## 0.1.27 — 2026-12-20
+
+- Choose About Store from the menu to see the app version, licence, website and source code.
+
+## 0.1.26 — 2026-12-20
+
+- This update includes enzUI support for clearing search fields and more even borders around full-width content.
+
 ## 0.1.25 — 2026-12-15
 
 - The app ID is now dev.enzim.Store.

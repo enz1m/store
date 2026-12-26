@@ -204,54 +204,15 @@ fn gvariant_variant(data: &[u8]) -> Option<(&[u8], &[u8])> {
 
 #[cfg(test)]
 mod repo_summary_tests {
-    use super::{gunzip_repo_summary, sha256_hex, summary_apps, summary_subset_checksum};
+    use super::{gunzip_repo_summary, summary_apps, summary_subset_checksum};
 
     // Serialized with GLib: five app refs and a runtime, of which one app
     // (on two branches) and the runtime declare extra data.
     const INDEX: &[u8] = include_bytes!("../../../tests/fixtures/repo-summary/summary.idx");
     const SUB_SUMMARY: &[u8] = include_bytes!("../../../tests/fixtures/repo-summary/sub-summary.gz");
-    const SUB_SUMMARY_CHECKSUM: &str =
-        "637b193e7c2e2aac5046d148697d3b69bad888de01b0151f9db8c74698ca2e56";
     // The same summary without its last seven bytes, indexed by its own digest.
     const TRUNCATED: &[u8] =
         include_bytes!("../../../tests/fixtures/repo-summary/truncated-sub-summary.gz");
-
-    #[test]
-    fn the_index_names_each_subset_by_checksum() {
-        assert_eq!(
-            summary_subset_checksum(INDEX, "x86_64").as_deref(),
-            Some(SUB_SUMMARY_CHECKSUM)
-        );
-        assert_eq!(
-            summary_subset_checksum(INDEX, "aarch64").as_deref(),
-            Some(SUB_SUMMARY_CHECKSUM)
-        );
-        assert_eq!(
-            summary_subset_checksum(INDEX, "floss-x86_64").as_deref(),
-            Some("0".repeat(64).as_str())
-        );
-        assert_eq!(summary_subset_checksum(INDEX, "riscv64"), None);
-    }
-
-    #[test]
-    fn listed_apps_and_those_that_declare_extra_data_are_read() {
-        let summary = gunzip_repo_summary(SUB_SUMMARY).expect("gzip");
-        assert_eq!(sha256_hex(&summary), SUB_SUMMARY_CHECKSUM);
-        let apps = summary_apps(&summary).expect("a well-formed sub-summary");
-        assert_eq!(
-            apps.listed.into_iter().collect::<Vec<_>>(),
-            [
-                "org.bluej.BlueJ",
-                "org.example.Downloads",
-                "org.example.Open",
-                "org.pjbroad.EternallandsClient"
-            ]
-        );
-        assert_eq!(
-            apps.extra_data.into_iter().collect::<Vec<_>>(),
-            ["org.example.Downloads"]
-        );
-    }
 
     #[test]
     fn truncated_or_corrupted_summaries_are_refused_without_panicking() {

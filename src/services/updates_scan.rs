@@ -313,24 +313,6 @@ impl UpdateScan {
     pub(crate) fn all_scopes_completed(&self) -> bool {
         !self.reports.is_empty() && self.reports.iter().all(UpdateScopeReport::completed)
     }
-
-    /// The scopes that did not answer.
-    #[must_use]
-    #[cfg(test)]
-    pub(crate) fn failed_reports(&self) -> Vec<&UpdateScopeReport> {
-        self.reports.iter().filter(|r| !r.completed()).collect()
-    }
-
-    /// The scopes that did answer.
-    #[must_use]
-    #[cfg(test)]
-    pub(crate) fn completed_scopes(&self) -> Vec<InstallScope> {
-        self.reports
-            .iter()
-            .filter(|r| r.completed())
-            .map(|r| r.scope.clone())
-            .collect()
-    }
 }
 
 // `flatpak remote-ls --updates`, once per installation scope. Returns app ids

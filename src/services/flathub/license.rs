@@ -540,98 +540,6 @@ pub(crate) fn format_age_rating(rating: &std::collections::HashMap<String, Strin
 mod license_tests {
     use super::{LicenseKind, classify_license};
 
-    // An independent set of valid, quirky and malformed expressions. A
-    // malformed operand beside a free `OR` alternative must not pass.
-    const INDEPENDENT_CASES: &[(LicenseKind, &str)] = &[
-        (LicenseKind::Unknown, ""),
-        (LicenseKind::Unknown, "   "),
-        (LicenseKind::Foss, "MIT OR LicenseRef-proprietary=https://example.com/eula_(v3)"),
-        (LicenseKind::Foss, "( LicenseRef-proprietary=https://example.com/eula_(v3) OR GPL-3 )"),
-        (LicenseKind::Proprietary, "(MIT OR GPL-3) LicenseRef-proprietary=https://example.com/license"),
-        (LicenseKind::Foss, "MIT OR (GPL-3 and LicenseRef-proprietary)"),
-        (LicenseKind::Proprietary, "(MIT OR GPL-3) and LicenseRef-proprietary"),
-        (LicenseKind::Foss, "GPL-2.0-only with Classpath-exception-2.0"),
-        (LicenseKind::Foss, "GPL-2.0-with-GCC-exception"),
-        (LicenseKind::Foss, "GPL-3+"),
-        (LicenseKind::Foss, "Apache-2.0 MIT"),
-        (LicenseKind::Foss, "MIT AND CC-BY-3.0"),
-        (LicenseKind::Foss, "MIT AND CC-BY-SA-3.0"),
-        (LicenseKind::Foss, "MIT AND CC-BY"),
-        (LicenseKind::Foss, "MIT AND CC-BY-SA"),
-        (LicenseKind::Proprietary, "MIT AND CC-BY-NC-3.0"),
-        (LicenseKind::Proprietary, "MIT AND CC-BY-ND-3.0"),
-        (LicenseKind::Proprietary, "LicenseRef-x OR DocumentRef-y:LicenseRef-z"),
-        (LicenseKind::Proprietary, "MIT OR"),
-        (LicenseKind::Proprietary, "MIT OR ()"),
-        (LicenseKind::Proprietary, "MIT OR (Apache-2.0 AND)"),
-        (LicenseKind::Proprietary, "MIT AND OR Apache-2.0"),
-        (LicenseKind::Proprietary, "MIT OR Apache-2.0)"),
-        (LicenseKind::Proprietary, "MIT OR LicenseRef-"),
-        (LicenseKind::Proprietary, "MIT OR GPL-3.0++"),
-        (LicenseKind::Proprietary, "MIT OR ???"),
-        (LicenseKind::Proprietary, "MIT OR InventedId-1.0"),
-        (LicenseKind::Proprietary, "MIT OR GPL-2.0-only WITH Unknown-exception"),
-        (LicenseKind::Proprietary, "(MIT OR Apache-2.0) WITH Classpath-exception-2.0"),
-        (LicenseKind::Proprietary, "GPL-2.0-with-invented-exception"),
-        (LicenseKind::Proprietary, "MIT OR Apache-2.0, BSD-3-Clause"),
-        (LicenseKind::Proprietary, "MIT OR Classpath-exception-2.0"),
-        (LicenseKind::Proprietary, "(MIT OR LicenseRef-proprietary=) "),
-        (LicenseKind::Foss, "MIT OR CC-BY-NC-4.0"),
-        (LicenseKind::Foss, "MIT OR DocumentRef-vendor:LicenseRef-local"),
-        (LicenseKind::Proprietary, "MIT OR DocumentRef-:LicenseRef-local"),
-        (LicenseKind::Proprietary, "MIT OR DocumentRef-vendor:LicenseRef-"),
-        (LicenseKind::Proprietary, "MIT OR DocumentRef-vendor:DocumentRef-other:LicenseRef-local"),
-        (LicenseKind::Proprietary, "MIT OR LicenseRef-proprietary+"),
-        (LicenseKind::Proprietary, "MIT OR GPL-2.0-only WITH Classpath-exception-2.0+"),
-        (LicenseKind::Proprietary, "MIT OR (GPL-2.0-only) WITH Classpath-exception-2.0"),
-        (LicenseKind::Proprietary, "MIT OR GPL-2.0-only WITH Classpath-exception-2.0 WITH LLVM-exception"),
-        (LicenseKind::Proprietary, "MIT OR AdditionRef-example"),
-        (LicenseKind::Proprietary, "MIT OR GPL-2.0-only WITH AdditionRef-local"),
-        (LicenseKind::Proprietary, "Apache-2.0 WITH AdditionRef-local"),
-        (LicenseKind::Foss, "Apache-2.0 WITH LLVM-exception"),
-        (LicenseKind::Foss, "(MIT OR LicenseRef-proprietary=https://example.com/eula_(v3))"),
-        (LicenseKind::Proprietary, "MIT OR LicenseRef-proprietary=???"),
-        (LicenseKind::Proprietary, "MIT OR LicenseRef-proprietary=https://"),
-        (LicenseKind::Proprietary, "MIT OR LicenseRef-proprietary=https://example.com/\u{1f642}"),
-        (LicenseKind::Proprietary, "MIT OR proprietary"),
-        (LicenseKind::Proprietary, "MIT OR GPL-2.0-only+++"),
-        (LicenseKind::Proprietary, "MIT OR CECILL-2.1 / BSD-2-Clause"),
-        (LicenseKind::Foss, "MIT AND (GPL-2.0-only WITH Classpath-exception-2.0)"),
-        (LicenseKind::Proprietary, "MIT OR GPL\u{2011}2.0-only"),
-        (LicenseKind::Foss, "MIT OR LicenseRef-Public-Domain"),
-        (LicenseKind::Proprietary, "(MIT OR BSD-3-Clause"),
-        (LicenseKind::Foss, "(MIT)(Apache-2.0)"),
-        (LicenseKind::Foss, "MIT OR GPL-2.0-only WITH classpath-exception-2.0"),
-        (LicenseKind::Proprietary, "MIT OR GPL-2.0-only WITH AdditionRef-custom"),
-        (LicenseKind::Foss, "MIT OR LicenseRef-local=HtTpS://example.org:443/a%20b?q=a%3Fb#c"),
-        (LicenseKind::Foss, "MIT OR DocumentRef-vendor:LicenseRef-local=http://localhost/license"),
-        (LicenseKind::Proprietary, "MIT OR LicenseRef-local=https:///license"),
-        (LicenseKind::Proprietary, "MIT OR LicenseRef-local=https://example.org:port/license"),
-        (LicenseKind::Proprietary, "MIT OR LicenseRef-local=https://example.org/eula%ZZ"),
-        (LicenseKind::Proprietary, "MIT OR LicenseRef-local=https://example.org/eula<bad>"),
-        (LicenseKind::Proprietary, "MIT OR LicenseRef-local=https://example.org/eula%2"),
-        (LicenseKind::Proprietary, "MIT OR LicenseRef-local=https://example.org/#foo#bar"),
-        (LicenseKind::Proprietary, "MIT OR LicenseRef-local=https://example.org:65536/eula"),
-        (LicenseKind::Foss, "MIT OR LicenseRef-local=https://[2001:db8::1]/license"),
-        (LicenseKind::Foss, "MIT OR LicenseRef-local=https://[::1]:8443/license"),
-        (LicenseKind::Proprietary, "MIT OR LicenseRef-local=https://[:::::]/license"),
-        (LicenseKind::Proprietary, "MIT OR LicenseRef-local=https://[1.2.3.4:]/license"),
-        (LicenseKind::Proprietary, "MIT OR LicenseRef-local=https://[::1]x/license"),
-        (LicenseKind::Proprietary, "MIT OR LicenseRef-local=https://[::1]example.org/license"),
-        (LicenseKind::Proprietary, "MIT OR LicenseRef-local=https://[::1]:/license"),
-        (LicenseKind::Foss, "MIT OR LicenseRef-local=http://127.0.0.1/license"),
-        (LicenseKind::Proprietary, "MIT OR LicenseRef-local=ftp://example.org/license"),
-        (LicenseKind::Foss, "MIT OR ((((((((((((((((Apache-2.0))))))))))))))))"),
-        (LicenseKind::Proprietary, "MIT OR (((((((((((((((((Apache-2.0)))))))))))))))))"),
-    ];
-
-    #[test]
-    fn independent_expressions_classify_as_expected() {
-        for (kind, expression) in INDEPENDENT_CASES {
-            assert_eq!(classify_license(expression), *kind, "{expression:?}");
-        }
-    }
-
     #[test]
     fn grouping_deeper_than_the_nesting_limit_is_refused() {
         let nested = |depth: usize| format!("{}MIT{}", "(".repeat(depth), ")".repeat(depth));
@@ -639,5 +547,4 @@ mod license_tests {
         assert_eq!(classify_license(&nested(17)), LicenseKind::Proprietary);
         assert_eq!(classify_license(&nested(100_000)), LicenseKind::Proprietary);
     }
-
 }

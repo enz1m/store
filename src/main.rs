@@ -2,6 +2,7 @@
 
 #![deny(unconditional_recursion)]
 
+mod about;
 mod i18n;
 
 mod bounded_image;
@@ -282,6 +283,9 @@ impl Store {
     }
 
     fn view(&self) -> Element<'_, Message> {
+        crate::about::INFO.host(self.about_open, self.main_view(), Message::AppAbout)
+    }
+    fn main_view(&self) -> Element<'_, Message> {
         i18n::localizer().view(|| {
             // Toast semantics stay outside the page's inert modal backgrounds.
             enzui_widgets::toast_host::enz_toast_layer(
@@ -385,7 +389,7 @@ fn with_desktop_identity(settings: iced::window::Settings) -> iced::window::Sett
 }
 
 #[cfg(test)]
-use startup_load::{load_catalog_cached, refresh_catalog_with_source};
+use startup_load::load_catalog_cached;
 
 /// App ids with a native desktop entry in the system's application directory.
 pub(crate) fn system_apps() -> &'static [String] {

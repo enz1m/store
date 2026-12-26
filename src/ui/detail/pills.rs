@@ -35,17 +35,16 @@ pub(crate) fn permission_pills<'a>(perms: Option<&Permissions>) -> Element<'a, M
 const GALLERY_STRIP_HEIGHT: f32 = 220.0;
 const GALLERY_STRIP_CELL_WIDTH: f32 = 340.0;
 
-pub(crate) fn gallery_image<'a>(
+pub(crate) fn gallery_image(
     image: crate::bounded_image::RenderImage,
     alt: String,
-) -> Element<'a, Message> {
+) -> enzui_widgets::image_widget::EnzImage {
     use enzui_widgets::image_widget::{EnzImageFit, enz_image_handle};
     enz_image_handle(image.gallery_handle())
         .fit(EnzImageFit::Contain)
         .alt_text(alt)
         .width(Length::Fill)
         .height(Length::Fill)
-        .into()
 }
 
 pub(crate) fn screenshot_gallery<'a>(store: &'a Store) -> Element<'a, Message> {
@@ -147,9 +146,13 @@ pub(crate) fn present_screenshot_viewer<'a>(
     };
     let viewer_width = size.width * 0.85;
     let viewer_height = (size.width * 0.62).min(size.height * 0.85);
-    let image = container(gallery_image(shot.image.clone(), alt.clone()))
-        .width(Length::Fixed(viewer_width))
-        .height(Length::Fixed(viewer_height));
+    // Window pictures have transparent corners: no fill may show behind them.
+    let image = container(
+        gallery_image(shot.image.clone(), alt.clone())
+            .placeholder_background(iced::Color::TRANSPARENT),
+    )
+    .width(Length::Fixed(viewer_width))
+    .height(Length::Fixed(viewer_height));
     // The close button floats over the screenshot's top-right corner, where
     // the eye already is; the overlay's own sits in the window's corner, on
     // top of the window's close button. It carries the overlay's close id,

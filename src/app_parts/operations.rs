@@ -428,12 +428,18 @@ impl Store {
                 let error = match &terminal {
                     flatpak::OperationTerminal::Succeeded
                     | flatpak::OperationTerminal::SucceededNoted(_) => None,
-                    flatpak::OperationTerminal::Failed(error) => Some(error.clone()),
+                    flatpak::OperationTerminal::Failed(failure) => Some(failure.message.clone()),
                     // Stopped on request: nothing went wrong, so no failure
                     // chip and no error notification; the row reads "Cancelled".
                     flatpak::OperationTerminal::Cancelled => None,
                 };
                 let cancelled = matches!(&terminal, flatpak::OperationTerminal::Cancelled);
+                // One broken app does not hold back the updates behind it.
+                let stops_updates = match &terminal {
+                    flatpak::OperationTerminal::Failed(failure) => failure.fails_others,
+                    flatpak::OperationTerminal::Cancelled => true,
+                    _ => false,
+                };
                 let mut finished = None;
                 if let Some(op) = self.operations.iter_mut().find(|op| {
                     op.is_in_flight() && op.app_id == id.app_id && op.attempt == id.attempt
@@ -569,11 +575,11 @@ impl Store {
                     self.start_installed_read(),
                     self.start_update_check(),
                     if update_finished {
-                        if succeeded {
-                            self.start_next_update_review()
-                        } else {
+                        if stops_updates {
                             self.abandon_pending_updates();
                             Task::none()
+                        } else {
+                            self.start_next_update_review()
                         }
                     } else {
                         Task::none()

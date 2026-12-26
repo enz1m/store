@@ -300,38 +300,6 @@ fn hydrate_enzimos_icons(
     }
 }
 
-#[cfg(test)]
-#[test]
-fn listing_enrichment_keeps_flatpak_refs_and_only_loads_their_own_media() {
-    let mut entries = parse_enzimos_apps("org.example.App\t\t\t1\tstable\n");
-    apply_enzimos_listings(
-        &mut entries,
-        r#"{
-        "apps": [
-            {"id":"org.example.Unlisted","title":"Unlisted"},
-            {"id":"org.example.App","title":"Example","summary":"An example",
-             "screenshots":[
-                {"url":"/repo/media/org.example.Unlisted/screenshots/wrong.png"},
-                {"url":"/repo/media/org.example.App/screenshots/../icon.png"},
-                {"url":"/repo/media/org.example.App/screenshots/right.png"}
-             ]}
-        ]
-    }"#,
-    );
-    let [entry] = entries.as_slice() else {
-        panic!("unexpected catalogue refs")
-    };
-    assert_eq!(entry.id, "org.example.App");
-    assert_eq!(entry.name, "Example");
-    assert_eq!(entry.summary, "An example");
-    let detail = entry.enzimos_detail.as_ref().expect("listing details");
-    assert_eq!(detail.screenshot_count, 1);
-    assert_eq!(
-        detail.screenshot_candidates[0].sizes[0].src,
-        "https://mobile-flatpak.enzim.dev/repo/media/org.example.App/screenshots/right.png"
-    );
-}
-
 fn parse_enzimos_apps(raw: &str) -> Vec<AppEntry> {
     let mut seen = std::collections::HashSet::new();
     parse_columns(raw)

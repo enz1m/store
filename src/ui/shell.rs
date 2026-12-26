@@ -8,12 +8,16 @@ use iced::Element;
 use crate::ui::topbar::BarMode;
 use crate::{Message, Store};
 
-pub(crate) const TITLEBAR_HEIGHT: f32 = 38.0;
+// The navigation row follows closely, so the titlebar is a little lower than
+// the framework's.
+pub(crate) fn titlebar_height() -> f32 {
+    enzui_widgets::title_bar::titlebar_height() - 6.0
+}
 
 pub(crate) fn shell_tokens(subtitlebar_height: f32) -> ShellTokens {
     ShellTokens {
         subtitlebar_height,
-        titlebar_height: TITLEBAR_HEIGHT,
+        titlebar_height: titlebar_height(),
         ..ShellTokens::default()
     }
 }
@@ -27,7 +31,7 @@ pub(crate) fn shows_back(store: &Store) -> bool {
 pub(crate) fn view<'a>(store: &'a Store, width: f32) -> Element<'a, Message> {
     let mode = BarMode::for_width(width);
     let sub_h = if mode.nav_is_stacked() {
-        crate::ui::topbar::NAV_ROW_HEIGHT + 1.0
+        crate::ui::topbar::nav_row_height() + 1.0
     } else {
         0.0
     };

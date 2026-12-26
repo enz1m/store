@@ -2,7 +2,6 @@
 //!
 //! See [`crate::ui`] for why this is deliberately not cards and badges.
 
-use enzui_core::operation_activity::ActivityControl;
 use enzui_theme::spacing::SpaceToken;
 use enzui_widgets::banner::{BannerTone, EnzBanner, enz_banner};
 use enzui_widgets::enz_text::{TextSize, TextTone, enz_text};
@@ -471,6 +470,32 @@ pub(crate) fn progress_pill<'a, Message: 'a>(
     };
     let removal = verb == crate::model::OpKind::Uninstall.verb();
     let radius = height / 2.0;
+    let inset = SpaceToken::Sm.px();
+    // A fixed slot still grows for its longest caption, so larger text never
+    // hides the figure.
+    let width = match width {
+        Length::Fixed(slot) => {
+            let mut typography =
+                enzui_widgets::text_measure::MeasureTypography::new(TextSize::Caption);
+            typography.weight = Some(iced::font::Weight::Semibold);
+            // Any verb's caption, so pills in one list share their edges.
+            let widest = [
+                crate::model::OpKind::Install,
+                crate::model::OpKind::Update,
+                crate::model::OpKind::Uninstall,
+            ]
+            .into_iter()
+            .map(|kind| {
+                enzui_widgets::text_measure::enz_text_measure_width(
+                    &format!("{} 100%", kind.verb()),
+                    typography,
+                )
+            })
+            .fold(0.0, f32::max);
+            Length::Fixed(slot.max((widest + 2.0 * inset).ceil() + 1.0))
+        }
+        other => other,
+    };
 
     let track = container(Space::new())
         .width(width)
@@ -517,11 +542,7 @@ pub(crate) fn progress_pill<'a, Message: 'a>(
     )
     .center_x(Length::Fill)
     .center_y(Length::Fill)
-    .padding(
-        Padding::new(0.0)
-            .left(SpaceToken::Sm.px())
-            .right(SpaceToken::Sm.px()),
-    );
+    .padding(Padding::new(0.0).left(inset).right(inset));
 
     let control: Element<'a, Message> = iced::widget::stack![track, fill, label].into();
 
@@ -550,7 +571,7 @@ pub(crate) fn cancel_icon<'a>(
             crate::Message::CancelOperationRequested(op.id()),
         )
         .aria_label(op.id().cancel_aria_label(op.kind.verb(), &op.name))
-        .tooltip(ActivityControl::Cancel.label())
+        .tooltip("")
         .enabled(op.cancel.cancel_is_actionable())
         .into_element(),
     )
