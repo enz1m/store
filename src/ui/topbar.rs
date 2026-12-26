@@ -398,7 +398,8 @@ pub(crate) fn titlebar(store: &crate::Store, width: f32) -> Element<'_, Message>
         Message::RefreshRequested,
         !store.is_busy(),
         false,
-    )];
+    )
+    .priority(1)];
     let mut bar = enz_title_bar().tone(enzui_widgets::surface::SurfaceTone::Transparent);
     if crate::ui::shell::shows_back(store) {
         bar = bar.leading(
@@ -409,11 +410,10 @@ pub(crate) fn titlebar(store: &crate::Store, width: f32) -> Element<'_, Message>
                 .into_element(),
         );
     } else if enzui_widgets::phone::is_phone() {
-        // phone: the section's large title (the sections themselves are in the bottom bar), the
-        // title bar's own, as the other apps' main screens
-        bar = bar.title(store.route.title()).phone_large_title(true);
+        // phone: the section's title (the sections themselves are in the bottom bar)
+        bar = bar.title(store.route.title());
     }
-    actions.push(search_action(store));
+    actions.push(search_action(store).priority(2));
     let badge = store.update_discovery.badge();
     // The badge counts the updates found. An incomplete check is the
     // Repositories button's to report: it marks the repository that did not
@@ -449,7 +449,7 @@ pub(crate) fn titlebar(store: &crate::Store, width: f32) -> Element<'_, Message>
                 // around it.
                 updates_badge_button(icon, count, action.message().clone(), action.label())
             },
-        ));
+        ).priority(2));
     }
     actions.push(repositories_action(
         !store.update_discovery.unknown_scopes().is_empty(),
