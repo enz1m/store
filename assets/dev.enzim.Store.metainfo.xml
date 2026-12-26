@@ -31,6 +31,9 @@
   <icon type="stock">dev.enzim.Store</icon>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.31" date="2026-12-26">
+      <description><p>In full screen, the app reaches every edge of the screen.</p></description>
+    </release>
     <release version="0.1.30" date="2026-12-26">
       <description><p>Update All goes on with the other apps when one fails, and stops when the disk is nearly full. Store says why an installation failed. Enlarged screenshots show without a plate behind them.</p></description>
     </release>

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.31 — 2026-12-26
+
+- In full screen, the app reaches every edge of the screen.
+
 ## 0.1.30 — 2026-12-26
 
 - Update All goes on with the other apps when one fails, and stops when the disk is nearly full.
