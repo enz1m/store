@@ -173,7 +173,14 @@ pub(crate) fn state_chip<'a, Message: 'a>(
 /// Scrolling rows and adjacent non-scrolling dividers share this reservation.
 pub(crate) const SCROLLBAR_GUTTER: f32 = DEFAULT_SCROLLBAR_GUTTER;
 
+/// Base app-row height at 100% text scale.
 pub(crate) const ROW_HEIGHT: f32 = 64.0;
+
+/// Effective app-row height scaled with the active text size so three-line rows
+/// (title, summary, publisher + verification badge) never clip at Larger text.
+pub(crate) fn row_height() -> f32 {
+    ROW_HEIGHT.max(enzui_theme::text_scale::ui_px(76.0).ceil())
+}
 
 /// Render a validated image handle or a lettered placeholder; production callers cannot provide undecoded cache paths.
 pub(crate) fn app_icon<'a, Message: 'a>(
@@ -347,7 +354,7 @@ pub(crate) fn app_row<'a, Message: 'a + Clone>(
         .label(name.to_owned())
         // The responsive grid owns card edges, so row surfaces must decline an additional outer gutter.
         .outer_gutter(0.0)
-        .row_height(ROW_HEIGHT)
+        .row_height(row_height())
         .width(Length::Fill);
     let surface = match id_prefix {
         Some(prefix) => surface.id_prefix(prefix),

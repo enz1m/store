@@ -1,13 +1,13 @@
 //! Catalogue geometry: row pitch, overscan, page inset, and the
 //! hairline divider.
 
-use super::ROW_HEIGHT;
+use super::row_height;
 use enzui_theme::spacing::SpaceToken;
 use iced::Element;
 
 // Virtual-list item height must equal rendered row height plus its gap.
 pub(crate) fn row_pitch() -> f32 {
-    ROW_HEIGHT + ROW_GAP.px()
+    row_height() + ROW_GAP.px()
 }
 
 // The geometry cell trails live scrolling by one frame, so catalogue lists

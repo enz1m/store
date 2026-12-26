@@ -514,16 +514,28 @@ fn featured_panel<'a>(
     } else {
         chrome::ROW_ICON_PX
     };
-    // The icon with the action beside it, then the name, the summary and
-    // the facts, each on a line of its own.
+    // Wide: icon with action beside it, then name and summary.
+    // Compact / phone: icon beside title with trailing action, description below.
     let wide = density.shows_installs();
-    let lead = row![
-        chrome::app_icon(entry.icon_image.as_ref(), &entry.name, icon_px),
-        install,
-    ]
-    .spacing(SpaceToken::Lg.px())
-    .align_y(Alignment::Center);
-    let mut details = column![lead, name].spacing(SpaceToken::Sm.px());
+    let mut details = if wide {
+        let lead = row![
+            chrome::app_icon(entry.icon_image.as_ref(), &entry.name, icon_px),
+            install,
+        ]
+        .spacing(SpaceToken::Lg.px())
+        .align_y(Alignment::Center);
+        column![lead, name].spacing(SpaceToken::Sm.px())
+    } else {
+        let header = row![
+            chrome::app_icon(entry.icon_image.as_ref(), &entry.name, icon_px),
+            name,
+            install,
+        ]
+        .spacing(SpaceToken::Md.px())
+        .align_y(Alignment::Center)
+        .width(Length::Fill);
+        column![header].spacing(SpaceToken::Sm.px())
+    };
     if !entry.summary.is_empty() {
         details = details.push(
             enz_text(entry.summary.clone())
