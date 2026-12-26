@@ -561,7 +561,11 @@ fn featured_panel<'a>(
     } else {
         // a phone has no arrows to clear
         let inset = if enzui_widgets::phone::is_phone() { 20.0 } else { FEATURED_BANNER_INSET };
-        column![details.width(Length::Fill), screenshot()]
+        let mut panel = column![details.width(Length::Fill)];
+        if !enzui_widgets::phone::is_phone() {
+            panel = panel.push(screenshot());
+        }
+        panel
             .padding(
                 iced::Padding::new(0.0)
                     .top(SpaceToken::Lg.px())
@@ -611,7 +615,12 @@ fn featured_carousel<'a>(
     density: RowDensity,
     width: f32,
 ) -> Element<'a, Message> {
-    let stage_height = featured_stage_height(width, density.shows_installs());
+    // Phone cards show just the icon, action and description.
+    let stage_height = if enzui_widgets::phone::is_phone() && !density.shows_installs() {
+        108.0 + enzui_theme::text_scale::ui_px(88.0)
+    } else {
+        featured_stage_height(width, density.shows_installs())
+    };
     let pages: Vec<CarouselPage<'a, Message>> = entries
         .iter()
         .copied()
