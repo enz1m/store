@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.32 — 2026-12-27
+
+- When you remove an app, choose whether to keep its data. Store warns you if the app is running.
+
 ## 0.1.31 — 2026-12-26
 
 - In full screen, the app reaches every edge of the screen.
