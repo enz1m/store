@@ -337,6 +337,9 @@ impl Store {
         if consent.error.is_some() || consent.plan.is_none() {
             return Task::none();
         }
+        if crate::permission_mockups::option().is_some() {
+            return Task::none();
+        }
         let consent = self.install_consent.take().expect("checked consent");
         let plan = consent.plan.expect("checked resolved plan");
         let close = consent.focus.close_for_host::<Message>().into_task();
@@ -688,6 +691,9 @@ pub(crate) fn present<'a>(
     size: iced::Size,
     background: Element<'a, Message>,
 ) -> Element<'a, Message> {
+    if let Some(option @ 1..=5) = crate::permission_mockups::option() {
+        return crate::permission_mockups::view(store, size, background, option);
+    }
     use crate::ui::chrome;
     use enzui_core::semantics::HeadingLevel;
     use enzui_theme::spacing::SpaceToken;

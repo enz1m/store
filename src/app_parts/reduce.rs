@@ -103,6 +103,12 @@ impl Store {
                 }
                 Task::none()
             }
+            Message::InstallConsentMockupTab(open) => {
+                if let Some(consent) = self.install_consent.as_mut() {
+                    consent.details = open;
+                }
+                Task::none()
+            }
             Message::ReadOwnerRetryTick => self.batch1_read_owner_retry_tick(),
             // ---- navigation --------------------------------------------
             Message::Navigate(route) => self.batch1_navigate(route),

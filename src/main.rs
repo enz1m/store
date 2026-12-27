@@ -23,6 +23,7 @@ mod flatpak_args;
 #[cfg(test)]
 mod flatpak_injection_tests;
 mod install_consent;
+mod permission_mockups;
 #[cfg(test)]
 mod install_flow;
 

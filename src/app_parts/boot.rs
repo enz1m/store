@@ -378,6 +378,9 @@ impl Store {
                 }
             }
         }
+        if fixture_settled && crate::permission_mockups::option().is_some() {
+            tasks.push(crate::permission_mockups::stage(&mut store));
+        }
         (store, Task::batch(tasks))
     }
 
