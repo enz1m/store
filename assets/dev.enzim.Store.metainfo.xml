@@ -31,6 +31,9 @@
   <icon type="stock">dev.enzim.Store</icon>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.33" date="2026-12-28">
+      <description><p>See which permissions an app actually has and change one without affecting the others.</p></description>
+    </release>
     <release version="0.1.32" date="2026-12-27">
       <description><p>When you remove an app, choose whether to keep its data. Store warns you if the app is running.</p></description>
     </release>

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.33 — 2026-12-28
+
+- See which permissions an app actually has and change one without affecting the others.
+
 ## 0.1.32 — 2026-12-27
 
 - When you remove an app, choose whether to keep its data. Store warns you if the app is running.
