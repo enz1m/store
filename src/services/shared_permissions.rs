@@ -26,11 +26,16 @@ impl NativePermissionRunner {
             .remove(app_id)
             .ok_or("Permission policy must be reviewed again")?;
         for change in &mut changes {
+            if change["category"] == "environment" && change["allow"] == true {
+                let name = change["value"].as_str().ok_or("Unknown variable")?;
+                let value = snapshot["metadata"]["Environment"][name]
+                    .as_str()
+                    .ok_or("Unknown variable")?;
+                change["value"] = json!(format!("{name}={value}"));
+            }
             if change["category"] == "filesystems"
                 && change["allow"] == true
-                && let Some(path) = change["value"]
-                    .as_str()
-                    .filter(|path| matches!(*path, "home" | "host"))
+                && let Some(path) = change["value"].as_str()
             {
                 change["value"] = Value::String(restored_filesystem_grant(&snapshot, path));
             }
@@ -86,6 +91,9 @@ impl PermissionOverrideRunner for NativePermissionRunner {
         let Ok(snapshot) = result else {
             return PermissionTogglesOutcome::Unavailable;
         };
+        if snapshot["subject"]["app_id"] != app_id || snapshot["subject"]["scope"] != scope {
+            return PermissionTogglesOutcome::Unavailable;
+        }
         let Ok(toggles) = snapshot_toggles(&snapshot) else {
             return PermissionTogglesOutcome::Unavailable;
         };
@@ -119,7 +127,7 @@ impl PermissionOverrideRunner for NativePermissionRunner {
             "x11" => ("sockets", "x11"),
             "pulseaudio" => ("sockets", "pulseaudio"),
             "all" => ("devices", "all"),
-            _ => return Err("Unknown permission control".into()),
+            _ => key.split_once(':').ok_or("Unknown permission control")?,
         };
         let mut changes = vec![json!({"category":category,"value":value,"allow":enable})];
         if key == "x11" && !enable {
@@ -147,31 +155,39 @@ fn snapshot_toggles(snapshot: &Value) -> Result<Vec<PermissionToggle>, String> {
         || !snapshot["flatpak_computed_context"].is_object()
         || !snapshot["metadata"].is_object()
         || snapshot["review_token"].as_str().is_none()
+        || snapshot["writable"] != true
     {
         return Err("Incomplete shared permission snapshot".into());
     }
-    fn context(raw: &Value) -> Result<Permissions, String> {
-        let groups = raw.as_object().ok_or("Invalid context")?;
-        let mut keyfile = String::new();
-        for (group, values) in groups {
-            let values = values.as_object().ok_or("Invalid policy group")?;
+    for context in [&snapshot["metadata"], &snapshot["flatpak_computed_context"]] {
+        for (group, entries) in context.as_object().ok_or("Invalid context")? {
             if group.contains(['\r', '\n', ']']) {
                 return Err("Invalid group name".into());
             }
-            keyfile.push_str(&format!("[{group}]\n"));
-            for (key, value) in values {
-                let value = value.as_str().ok_or("Invalid policy value")?;
-                if key.contains(['\r', '\n', '=']) || value.contains(['\r', '\n']) {
+            for (key, value) in entries.as_object().ok_or("Invalid policy group")? {
+                if key.contains(['\r', '\n', '='])
+                    || value.as_str().is_none_or(|v| v.contains(['\r', '\n']))
+                {
                     return Err("Unsupported policy value".into());
                 }
-                keyfile.push_str(&format!("{key}={value}\n"));
             }
         }
-        Ok(parse_metadata(&keyfile))
     }
-    let declared = context(&snapshot["metadata"])?;
-    let computed = context(&snapshot["flatpak_computed_context"])?;
-    Ok(COMMON_TOGGLES
+    let declared = Permissions::from(&snapshot["metadata"]);
+    let computed = Permissions::from(&snapshot["flatpak_computed_context"]);
+    let app = snapshot["subject"]["app_id"].as_str().unwrap_or_default();
+    let mut effective: std::collections::HashSet<_> =
+        crate::install_consent::permission_rows(&computed, app, &Default::default())
+            .into_iter()
+            .map(|row| row.key())
+            .collect();
+    // Flatpak also lists unset variables in Environment with an empty value.
+    if let Some(unset) = snapshot["flatpak_computed_context"]["Context"]["unset-environment"].as_str() {
+        for name in unset.split(';') {
+            effective.remove(&format!("environment:{name}"));
+        }
+    }
+    let mut toggles: Vec<_> = COMMON_TOGGLES
         .iter()
         .map(|(key, label, category)| PermissionToggle {
             key: (*key).into(),
@@ -180,7 +196,22 @@ fn snapshot_toggles(snapshot: &Value) -> Result<Vec<PermissionToggle>, String> {
             app_default: perm_is_set_in(&declared, key),
             enabled: perm_is_set_in(&computed, key),
         })
-        .collect())
+        .collect();
+    for row in crate::install_consent::permission_rows(&declared, app, &Default::default()) {
+        let key = row.key();
+        if !row.blockable || !key.contains(':') {
+            continue;
+        }
+        let enabled = effective.contains(&key);
+        toggles.push(PermissionToggle {
+            key,
+            label: row.title,
+            category: row.category,
+            app_default: true,
+            enabled,
+        });
+    }
+    Ok(toggles)
 }
 
 #[cfg(test)]

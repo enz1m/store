@@ -54,50 +54,41 @@ pub(crate) fn read_permissions_with_executor(
     Err(PERMISSION_METADATA_ABSENT.to_owned())
 }
 
-// Minimal keyfile parser: tracks the active `[Group]`, splits `key=value`
-// lines, and stitches the parts we care about into a [`Permissions`] summary.
 fn parse_metadata(raw: &str) -> Permissions {
-    let mut perms = Permissions::default();
-    let mut group = String::new();
-    for line in raw.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        if line.starts_with('[') && line.ends_with(']') {
-            group = line[1..line.len() - 1].to_string();
-            continue;
-        }
-        let Some((key, value)) = line.split_once('=') else {
-            continue;
+    Permissions::from(&direct_review::metadata_json(raw))
+}
+
+impl From<&serde_json::Value> for Permissions {
+    fn from(metadata: &serde_json::Value) -> Self {
+        let list = |key: &str| {
+            metadata["Context"][key]
+                .as_str()
+                .unwrap_or_default()
+                .split(';')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .collect()
         };
-        let key = key.trim();
-        let value = value.trim();
-        let list = value
-            .split(';')
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(std::borrow::ToOwned::to_owned)
-            .collect::<Vec<_>>();
-        match group.as_str() {
-            "Context" => match key {
-                "shared" => perms.shared = list,
-                "sockets" => perms.sockets = list,
-                "devices" => perms.devices = list,
-                "filesystems" => perms.filesystems = list,
-                "features" => perms.features = list,
-                _ => {}
-            },
-            "Session Bus Policy" => {
-                perms.session_bus.push(format!("{key} = {value}"));
-            }
-            "System Bus Policy" => {
-                perms.system_bus.push(format!("{key} = {value}"));
-            }
-            _ => {}
+        let pairs = |group: &str| {
+            metadata[group]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter_map(|(name, value)| Some(format!("{name} = {}", value.as_str()?)))
+                .collect()
+        };
+        Self {
+            shared: list("shared"),
+            sockets: list("sockets"),
+            devices: list("devices"),
+            filesystems: list("filesystems"),
+            features: list("features"),
+            session_bus: pairs("Session Bus Policy"),
+            system_bus: pairs("System Bus Policy"),
+            environment: pairs("Environment"),
         }
     }
-    perms
 }
 
 // ---- Sandbox permission overrides (M59) --------------------------------

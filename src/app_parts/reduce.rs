@@ -97,6 +97,12 @@ impl Store {
             Message::InstallConsentBlock(index, blocked) => {
                 self.block_install_permission(index, blocked)
             }
+            Message::InstallConsentSources(open) => {
+                if let Some(consent) = self.install_consent.as_mut() {
+                    consent.sources = open;
+                }
+                Task::none()
+            }
             Message::InstallConsentDetails => {
                 if let Some(consent) = self.install_consent.as_mut() {
                     consent.details = !consent.details;
@@ -208,7 +214,7 @@ impl Store {
                 generation,
                 completion,
             } => {
-                if !self.detail_read_is_current(&app_id, generation) || !self.sandbox_dialog_open {
+                if !self.detail_read_is_current(&app_id, generation) {
                     return Task::none();
                 }
                 match *completion {

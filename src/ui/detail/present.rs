@@ -2,7 +2,6 @@
 
 use super::*;
 
-/// Present the permissions modal with capped content and framework dismissal, or preserve the background when closed.
 pub(crate) fn present<'a>(
     store: &Store,
     window: iced::Size,
@@ -33,10 +32,8 @@ pub(crate) fn present<'a>(
     .width(Length::Fill);
 
     let body: Element<'a, Message> = enz_scroll_view(
-        container(super::permission_list::permission_list(
-            store.detail_permissions(),
-        ))
-        .padding(iced::Padding::new(0.0).right(sp.sm())),
+        container(super::permission_list::permission_list(store, None))
+            .padding(iced::Padding::new(0.0).right(sp.sm())),
     )
     .axis(Axis::Vertical)
     .height(Length::Shrink)

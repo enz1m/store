@@ -7,22 +7,9 @@ use serde_json::{Value, json};
 
 const SCOPE: &str = "store-install-consent";
 
-/// The heading a reviewed permission is listed under.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum ReviewGroup {
-    Network,
-    DisplayAndSound,
-    Devices,
-    Files,
-    Features,
-    Services,
-    Environment,
-}
-
 /// One declared permission in a review, described and optionally blockable.
 #[derive(Clone, Debug)]
 pub(crate) struct Restriction {
-    pub group: ReviewGroup,
     pub icon: &'static str,
     pub title: String,
     pub detail: String,
@@ -53,6 +40,7 @@ pub(crate) struct Consent {
     pub error: Option<String>,
     pub restrictions: Vec<Restriction>,
     pub details: bool,
+    pub sources: bool,
     /// Updating an app that is installed only system-wide.
     pub system: bool,
     /// No permission service: the review reads repository metadata and the
@@ -176,6 +164,7 @@ impl Store {
             error: None,
             restrictions: Vec::new(),
             details: false,
+            sources: false,
             system,
             direct,
         });
@@ -324,6 +313,7 @@ impl Store {
     ) -> Task<Message> {
         if let Some(consent) = self.install_consent.as_mut()
             && let Some(restriction) = consent.restrictions.get_mut(index)
+            && restriction.blockable
         {
             restriction.blocked = blocked;
         }
@@ -479,58 +469,141 @@ fn blockable(category: &str, value: &str) -> bool {
     }
 }
 
-const REVIEW_ROW_LIMIT: usize = 64;
-
-/// The app's declared access as review rows, grouped, with broad access first
-/// within each group.
 pub(crate) fn restrictions(plan: &Value, app_id: &str) -> Vec<Restriction> {
+    let Some(operation) = app_operation(plan, app_id) else {
+        return Vec::new();
+    };
+    let mut rows = permission_rows(
+        &services::Permissions::from(&operation["metadata"]),
+        app_id,
+        &added_entries(plan),
+    );
+    rows.sort_by_key(|row| (!row.added, !row.visible(), !row.broad));
+    // The permission worker accepts at most 64 edits per transaction.
+    for row in rows.iter_mut().filter(|row| row.blockable).skip(64) {
+        row.blockable = false;
+    }
+    rows
+}
+
+impl Restriction {
+    pub(crate) fn visible(&self) -> bool {
+        let name = self.value.split('=').next().unwrap_or_default();
+        self.added
+            || match self.category.as_str() {
+                "filesystems" => {
+                    self.broad
+                        || !(matches!(name, "xdg-run/enzui" | "xdg-run/enzui/center.sock")
+                            || ((name.starts_with("~/.local/state/enzui/apps/")
+                                || name.starts_with("xdg-state/enzui/apps/"))
+                                && name.ends_with(".credential.json")))
+                }
+                "sockets" => matches!(
+                    name,
+                    "x11" | "fallback-x11" | "pulseaudio" | "session-bus" | "system-bus"
+                ),
+                "devices" => matches!(name, "input" | "all" | "usb"),
+                "session_bus" | "system_bus" => {
+                    (self.category == "session_bus" && self.broad)
+                        || name.contains('*')
+                        || matches!(
+                            name,
+                            "org.freedesktop.Notifications"
+                                | "org.gtk.Notifications"
+                                | "org.freedesktop.GeoClue2"
+                                | "org.freedesktop.Geoclue"
+                                | "org.gnome.Shell"
+                                | "org.gnome.Shell.Screenshot"
+                                | "org.kde.KWin"
+                                | "org.freedesktop.systemd1"
+                                | "org.freedesktop.Flatpak"
+                                | "org.gnome.Mutter.RemoteDesktop"
+                                | "org.gnome.Mutter.ScreenCast"
+                        )
+                }
+                _ => self.broad,
+            }
+    }
+
+    pub(crate) fn key(&self) -> String {
+        match (self.category.as_str(), self.value.as_str()) {
+            ("shared", "network")
+            | ("filesystems", "host" | "home")
+            | ("sockets", "x11" | "wayland" | "pulseaudio")
+            | ("devices", "all") => self.value.clone(),
+            _ => format!("{}:{}", self.category, self.value),
+        }
+    }
+}
+
+pub(crate) fn permission_rows(
+    perms: &services::Permissions,
+    app_id: &str,
+    added: &std::collections::BTreeSet<(String, String)>,
+) -> Vec<Restriction> {
     use crate::ui::detail::{
         PermissionItem, describe_bus_name, describe_device, describe_environment, describe_feature,
         describe_filesystem_for_app, describe_shared, describe_socket,
     };
-    let Some(operation) = app_operation(plan, app_id) else {
-        return Vec::new();
-    };
-    let added = added_entries(plan);
-    let metadata = &operation["metadata"];
     let mut rows = Vec::new();
-    let mut push = |group: ReviewGroup,
-                    item: PermissionItem,
-                    category: &str,
-                    value: String,
-                    added: bool,
-                    blockable: bool| {
-        rows.push(Restriction {
-            group,
-            icon: item.icon,
-            title: item.title,
-            detail: item.detail,
-            broad: item.broad,
-            added,
-            category: category.to_owned(),
-            value,
-            blockable,
-            blocked: false,
-        });
-    };
-    for category in ["shared", "sockets", "devices", "filesystems", "features"] {
-        let Some(values) = metadata["Context"][category].as_str() else {
-            continue;
+    let mut push =
+        |mut item: PermissionItem, category: &str, value: String, added: bool, blockable: bool| {
+            if category == "filesystems" && item.title == value {
+                let (root, rest) = value.split_once('/').unwrap_or((&value, ""));
+                let root = match root {
+                    "~" | "home" => crate::i18n::label("Your home folder"),
+                    "xdg-config" => crate::i18n::label("Settings"),
+                    "xdg-data" | "xdg-state" => crate::i18n::label("Files"),
+                    "xdg-run" => crate::i18n::label("Desktop services"),
+                    "" => crate::i18n::label("Files"),
+                    dir if dir.starts_with("xdg-") => &describe_filesystem_for_app(dir, None).title,
+                    dir => dir,
+                };
+                item.title = std::iter::once(root)
+                    .chain(rest.split('/').filter(|part| !part.is_empty()))
+                    .collect::<Vec<_>>()
+                    .join(" › ");
+            }
+            if category == "environment" && added {
+                item.detail = if value == "FONTCONFIG_FILE" {
+                    String::new()
+                } else {
+                    value.clone()
+                };
+            }
+            rows.push(Restriction {
+                icon: item.icon,
+                title: item.title,
+                detail: item.detail,
+                broad: item.broad,
+                added,
+                category: category.to_owned(),
+                blockable: blockable
+                    && !value.is_empty()
+                    && value.len() <= 4096
+                    && !value.chars().any(char::is_control),
+                value,
+                blocked: false,
+            });
         };
+    for (category, values) in [
+        ("filesystems", &perms.filesystems),
+        ("shared", &perms.shared),
+        ("sockets", &perms.sockets),
+        ("devices", &perms.devices),
+        ("features", &perms.features),
+    ] {
         for value in values
-            .split(';')
-            .filter(|value| !value.is_empty() && !value.starts_with('!'))
+            .iter()
+            .map(String::as_str)
+            .filter(|v| !v.starts_with('!'))
         {
-            let (group, item) = match category {
-                "shared" if value == "network" => (ReviewGroup::Network, describe_shared(value)),
-                "shared" => (ReviewGroup::DisplayAndSound, describe_shared(value)),
-                "sockets" => (ReviewGroup::DisplayAndSound, describe_socket(value)),
-                "devices" => (ReviewGroup::Devices, describe_device(value)),
-                "filesystems" => (
-                    ReviewGroup::Files,
-                    describe_filesystem_for_app(value, Some(app_id)),
-                ),
-                _ => (ReviewGroup::Features, describe_feature(value)),
+            let item = match category {
+                "shared" => describe_shared(value),
+                "sockets" => describe_socket(value),
+                "devices" => describe_device(value),
+                "filesystems" => describe_filesystem_for_app(value, Some(app_id)),
+                _ => describe_feature(value),
             };
             // nofilesystem revokes a path, not its declared grant mode; GLib
             // escaping stays read-only in the raw review.
@@ -544,51 +617,50 @@ pub(crate) fn restrictions(plan: &Value, app_id: &str) -> Vec<Restriction> {
                 value
             };
             push(
-                group,
                 item,
                 category,
                 edit_value.to_owned(),
                 added.contains(&(category.to_owned(), value.to_owned())),
-                !value.contains('\\') && blockable(category, value),
+                !value.contains('\\') && value.len() <= 4096 && blockable(category, value),
             );
         }
     }
-    for (group, category, system) in [
-        ("Session Bus Policy", "session_bus", false),
-        ("System Bus Policy", "system_bus", true),
+    for (entries, category, system) in [
+        (&perms.session_bus, "session_bus", false),
+        (&perms.system_bus, "system_bus", true),
     ] {
-        for (name, access) in metadata[group].as_object().into_iter().flatten() {
-            let Some(access) = access
-                .as_str()
-                .filter(|access| matches!(*access, "talk" | "own"))
-            else {
+        for entry in entries {
+            let Some((name, access)) = entry.split_once(" = ") else {
                 continue;
             };
+            if access == "none" {
+                continue;
+            }
             push(
-                ReviewGroup::Services,
                 describe_bus_name(name, access, system),
                 category,
                 format!("{name}={access}"),
-                added.contains(&(category.to_owned(), name.clone())),
-                true,
+                added.contains(&(category.to_owned(), name.to_owned())),
+                matches!(access, "talk" | "own")
+                    && zbus::names::WellKnownName::try_from(name.trim_end_matches(".*")).is_ok(),
             );
         }
     }
-    for (name, value) in metadata["Environment"].as_object().into_iter().flatten() {
-        let Some(value) = value.as_str() else {
+    for entry in &perms.environment {
+        let Some((name, value)) = entry.split_once(" = ") else {
             continue;
         };
         push(
-            ReviewGroup::Environment,
             describe_environment(name, value),
             "environment",
-            name.clone(),
-            added.contains(&("environment".to_owned(), name.clone())),
-            !name.is_empty() && !name.contains(['=', '\\']),
+            name.to_owned(),
+            added.contains(&("environment".to_owned(), name.to_owned())),
+            !name.is_empty()
+                && name.len() + 1 + value.len() <= 4096
+                && !name.starts_with(|c: char| c.is_ascii_digit())
+                && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_'),
         );
     }
-    rows.sort_by_key(|row| (row.group, !row.broad));
-    rows.truncate(REVIEW_ROW_LIMIT);
     rows
 }
 
@@ -676,12 +748,7 @@ pub(crate) fn package_count_label(count: usize) -> String {
 
 /// Explains the restriction switches once, above them, instead of repeating
 /// the same subtitle under every row.
-pub(crate) const RESTRICTIONS_EXPLAINER: &str =
-    "Turn a switch off to block that access. Features that need it may stop working.";
-
-/// Follows "Broad access requested" on the review's one-line warning; the
-/// rows it refers to carry the warning-tinted icon.
-pub(crate) const BROAD_ACCESS_NOTE: &str = "Highlighted items can reach beyond the app's sandbox.";
+pub(crate) const RESTRICTIONS_EXPLAINER: &str = "Turn off what the app should not use.";
 
 pub(crate) fn present<'a>(
     store: &'a Store,
@@ -702,7 +769,7 @@ pub(crate) fn present<'a>(
     let consent = store.install_consent.as_ref().expect("active consent");
     let update = consent.kind == OpKind::Update;
     let title = enz_text(consent_title(consent.kind, &consent.name))
-        .size(TextSize::Headline)
+        .size(TextSize::Title3)
         .weight(iced::font::Weight::Semibold)
         .heading(HeadingLevel::Page);
     let muted = |text: String| {
@@ -710,16 +777,16 @@ pub(crate) fn present<'a>(
             .size(TextSize::Footnote)
             .tone(TextTone::Muted)
     };
-    // The source sits under the title instead of in a section of its own.
-    let mut header = column![title].spacing(2.0).width(Length::Fill);
-    if let Some(plan) = consent.plan.as_ref().filter(|_| consent.error.is_none()) {
-        let count = plan["operations"].as_array().map_or(0, Vec::len);
-        header = header.push(muted(format!(
-            "{} · {}",
-            consent.remote,
-            package_count_label(count)
-        )));
+    let mut heading = column![title].spacing(3).width(Length::Fill);
+    if consent.plan.is_some() && consent.error.is_none() {
+        heading = heading.push(muted(crate::i18n::label(RESTRICTIONS_EXPLAINER).to_owned()));
     }
+    let header = row![
+        chrome::app_icon(store.app_icon_image(&consent.app_id), &consent.name, 48.0),
+        heading
+    ]
+    .spacing(8)
+    .align_y(iced::Alignment::Center);
 
     let mut body = column![].spacing(SpaceToken::Sm.px()).width(Length::Fill);
 
@@ -733,69 +800,91 @@ pub(crate) fn present<'a>(
         );
     } else if let Some(plan) = &consent.plan {
         // Trust warnings lead: they qualify everything below them.
-        let mut notes = column![].spacing(SpaceToken::Xs.px());
         if !signatures_verified(plan) {
-            notes = notes.push(inline_warning(
+            body = body.push(inline_warning(
                 crate::i18n::label("Unsigned source"),
                 crate::i18n::label("One or more package sources do not verify signatures. Install only if you trust these sources."),
             ));
         }
-        if consent
-            .restrictions
-            .iter()
-            .any(|row| row.broad && (!update || row.added))
-        {
-            notes = notes.push(inline_warning(
-                crate::i18n::label("Broad access requested"),
-                crate::i18n::label(BROAD_ACCESS_NOTE),
+        if update && adds_access(plan) {
+            body = body.push(muted(crate::i18n::label("This update changes requested access. Your existing restrictions remain in place.").to_owned()));
+            for line in undescribed_additions(plan, &consent.restrictions) {
+                body = body.push(
+                    enz_text(format!(
+                        "{} · {}",
+                        crate::i18n::label("New"),
+                        line.replace('/', " › ")
+                    ))
+                    .size(TextSize::Footnote),
+                );
+            }
+        }
+        let mut list = column![].width(Length::Fill);
+        let mut count = 0;
+        for (index, item) in consent.restrictions.iter().enumerate() {
+            if item.visible() {
+                list = list.push(review_row(item, index, false));
+            } else {
+                count += 1;
+            }
+        }
+        list = list.push(iced::widget::container(chrome::hairline()).padding([6, 0]));
+        let label = crate::i18n::label("Advanced");
+        let chevron = if consent.details {
+            "chevron-up"
+        } else {
+            "chevron-down"
+        };
+        let disclosure = row![
+            iced::widget::container(permission_icon("sliders-horizontal")).center_x(48),
+            enz_text(label).width(Length::Fill),
+            muted(if consent.details || count == 0 {
+                String::new()
+            } else {
+                count.to_string()
+            }),
+            enzui_widgets::icon::enz_icon(chevron)
+                .size(16.0)
+                .into_element()
+        ]
+        .spacing(8)
+        .padding([10, 0])
+        .align_y(iced::Alignment::Center);
+        list = list.push(
+            enzui_widgets::pressable::enz_pressable(
+                disclosure.into(),
+                Message::InstallConsentDetails,
+            )
+            .style(enzui_widgets::pressable::PressableStyle::Plain)
+            .aria_label(label)
+            .into_element(),
+        );
+        if consent.details {
+            for (index, item) in consent
+                .restrictions
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| !r.visible())
+            {
+                list = list.push(review_row(item, index, true));
+            }
+        }
+        body = body.push(list);
+        if consent.details {
+            let count = plan["operations"].as_array().map_or(0, Vec::len);
+            body = body.push(muted(format!(
+                "{} · {}",
+                consent.remote,
+                package_count_label(count)
+            )));
+            body = body.push(muted(crate::i18n::label("Existing user policies remain in place. Portal requests are handled when a feature is used. Broad static access can bypass portal prompts.").to_owned()));
+            body = body.push(enzui_widgets::disclosure::enz_disclosure(
+                crate::i18n::label("Full access and policy sources"),
+                consent.sources,
+                Message::InstallConsentSources,
             ));
         }
-        if !consent.restrictions.is_empty() {
-            notes = notes.push(muted(crate::i18n::label(RESTRICTIONS_EXPLAINER).to_owned()));
-        }
-        body = body.push(notes);
-
-        if update && adds_access(plan) {
-            let mut changes = column![
-                chrome::section_label(crate::i18n::label("New access in this update")),
-                muted(crate::i18n::label("This update changes requested access. Your existing restrictions remain in place.").to_owned()),
-            ]
-            .spacing(SpaceToken::Xs.px());
-            for row in consent.restrictions.iter().filter(|row| row.added) {
-                changes = changes.push(review_row_summary(row));
-            }
-            for line in undescribed_additions(plan, &consent.restrictions) {
-                changes = changes.push(enz_text(line).size(TextSize::Footnote));
-            }
-            body = body.push(changes);
-        }
-
-        // Each group is its own rounded block; spacing separates the groups
-        // and the rows, without headings or rules.
-        let mut access = column![].spacing(SpaceToken::Xs.px());
-        let mut index = 0;
-        while index < consent.restrictions.len() {
-            let group = consent.restrictions[index].group;
-            let mut list = column![].width(Length::Fill).padding([3.0, 0.0]);
-            while let Some(row) = consent
-                .restrictions
-                .get(index)
-                .filter(|row| row.group == group)
-            {
-                list = list.push(review_row(index, row));
-                index += 1;
-            }
-            access = access.push(
-                enzui_widgets::surface::enz_surface(list)
-                    .tone(enzui_widgets::surface::SurfaceTone::SurfaceAlt)
-                    .radius(8.0)
-                    .fill_width()
-                    .into_element(),
-            );
-        }
-        body = body.push(access);
-        if consent.details {
-            body = body.push(muted(crate::i18n::label("Existing user policies remain in place. Portal requests are handled when a feature is used. Broad static access can bypass portal prompts.").to_owned()));
+        if consent.details && consent.sources {
             if let Some(url) = plan["remote"]["url"].as_str() {
                 body = body.push(muted(source_disclosure(crate::i18n::label("Source"), url)));
             }
@@ -814,12 +903,14 @@ pub(crate) fn present<'a>(
                     .size(TextSize::Footnote),
                 );
             }
-            body = body.push(
-                enz_text(
-                    serde_json::to_string_pretty(&plan["override_sources"]).unwrap_or_default(),
-                )
-                .size(TextSize::Footnote),
-            );
+            if !plan["override_sources"].is_null() {
+                body = body.push(
+                    enz_text(
+                        serde_json::to_string_pretty(&plan["override_sources"]).unwrap_or_default(),
+                    )
+                    .size(TextSize::Footnote),
+                );
+            }
         }
     } else {
         body = body.push(
@@ -835,33 +926,12 @@ pub(crate) fn present<'a>(
             .align_y(iced::Alignment::Center),
         );
     }
-    // The details toggle shares the action row instead of taking its own.
-    let details: Element<'a, Message> = if consent.plan.is_some() && consent.error.is_none() {
-        enz_button(
-            if consent.details {
-                crate::i18n::label("Hide full permissions")
-            } else {
-                crate::i18n::label("Show full permissions and policy sources")
-            },
-            Message::InstallConsentDetails,
-        )
-        .kind(ButtonKind::Ghost)
-        .size(ButtonSize::Sm)
-        .icon(if consent.details {
-            "chevron-up"
-        } else {
-            "chevron-down"
-        })
-        .into()
-    } else {
-        Space::new().into()
-    };
     let actions = row![
-        details,
         Space::new().width(Length::Fill),
         enz_button(crate::i18n::label("Cancel"), Message::InstallConsentCancel)
             .kind(ButtonKind::Quiet)
-            .size(ButtonSize::Sm),
+            .size(ButtonSize::Md)
+            .min_width(96.0),
         enz_button(
             if update {
                 crate::i18n::label("Update")
@@ -871,12 +941,8 @@ pub(crate) fn present<'a>(
             Message::InstallConsentConfirm
         )
         .kind(ButtonKind::Accent)
-        .size(ButtonSize::Sm)
-        .icon(if update {
-            "arrow-down-to-line"
-        } else {
-            "download"
-        })
+        .size(ButtonSize::Md)
+        .min_width(96.0)
         .enabled(consent.plan.is_some() && consent.error.is_none())
     ]
     .spacing(SpaceToken::Sm.px())
@@ -890,11 +956,11 @@ pub(crate) fn present<'a>(
             .height(Length::Shrink),
         vec![actions.into()],
         SpaceToken::Sm.px(),
-        (size.height - 40.0).max(160.0),
+        (size.height - 64.0).max(160.0),
     );
     let surface = enz_modal_surface(stack.into())
-        .padding(theme.spacing.md())
-        .width(Length::Fixed((size.width - 40.0).clamp(240.0, 560.0)))
+        .padding(24.0)
+        .width(Length::Fixed((size.width - 48.0).clamp(240.0, 460.0)))
         .tokens(ModalSurfaceTokens::from_palette(&theme.palette))
         .into_element();
     enz_modal_host(background, Some(surface), Message::InstallConsentHost)
@@ -903,32 +969,11 @@ pub(crate) fn present<'a>(
         .into_element()
 }
 
-fn review_icon<'a>(row: &Restriction) -> Element<'a, Message> {
-    let broad = row.broad;
-    enzui_widgets::icon::enz_icon(row.icon)
-        .size(16.0)
-        .tint_resolved(move |theme| {
-            let palette = crate::theme::palette(theme);
-            if broad {
-                palette.warning
-            } else {
-                palette.text_muted
-            }
-        })
+pub(crate) fn permission_icon<'a>(icon: &'static str) -> Element<'a, Message> {
+    enzui_widgets::icon::enz_icon(icon)
+        .size(22.0)
+        .tint_resolved(|theme| crate::theme::palette(theme).text)
         .into_element()
-}
-
-// One added permission in the update summary: its icon and name.
-fn review_row_summary<'a>(restriction: &Restriction) -> Element<'a, Message> {
-    use enzui_theme::spacing::SpaceToken;
-    use enzui_widgets::enz_text::{TextSize, enz_text};
-    iced::widget::row![
-        review_icon(restriction),
-        enz_text(restriction.title.clone()).size(TextSize::Footnote)
-    ]
-    .spacing(SpaceToken::Sm.px())
-    .align_y(iced::Alignment::Center)
-    .into()
 }
 
 // A one-line warning: an icon, then the emphasised heading and its note as a
@@ -956,68 +1001,64 @@ fn inline_warning<'a>(heading: &str, note: &str) -> Element<'a, Message> {
     .into()
 }
 
-// A requested permission: icon, its name and what it allows as one wrapping
-// run, whether it is new, and a switch that is on while the access stays
-// allowed.
-fn review_row<'a>(index: usize, restriction: &Restriction) -> Element<'a, Message> {
-    use enzui_theme::spacing::SpaceToken;
-    use enzui_widgets::badge::{BadgeTone, enz_badge};
-    use enzui_widgets::enz_text::{TextSize, enz_text};
-    use iced::widget::{column, container, row};
-    let title = restriction.title.clone();
-    let line = if restriction.detail.is_empty() {
-        title.clone()
-    } else {
-        format!("{title}\u{2002}{}", restriction.detail)
-    };
-    let mut text = column![
-        enz_text(line)
-            .size(TextSize::Footnote)
-            .emphasize(0..title.len())
-            .color_resolved(|theme| crate::theme::palette(theme).text)
-    ]
-    .spacing(2.0)
-    .width(Length::Fill);
-    if restriction.added {
-        text = text.push(
-            enz_badge(crate::i18n::label("New in this update"))
-                .tone(BadgeTone::Warning)
+fn review_row<'a>(item: &Restriction, index: usize, advanced: bool) -> Element<'a, Message> {
+    let control = item.blockable.then(|| {
+        let name = item.accessible_name();
+        if advanced {
+            iced::widget::container(
+                enzui_widgets::checkbox::enz_checkbox(!item.blocked, "", move |allowed| {
+                    Message::InstallConsentBlock(index, !allowed)
+                })
+                .aria_label(name)
                 .into_element(),
-        );
-    }
-    let mut line = row![
-        container(review_icon(restriction)).padding(iced::Padding::new(0.0).top(1.0)),
-        text
-    ]
-    .spacing(SpaceToken::Sm.px())
-    .align_y(iced::Alignment::Center)
-    .padding([3.0, SpaceToken::Sm.px()]);
-    if restriction.blockable {
-        line = line.push(
-            enzui_widgets::switch::switch(!restriction.blocked, move |allowed| {
+            )
+            .center_x(40)
+            .into()
+        } else {
+            enzui_widgets::switch::switch(!item.blocked, move |allowed| {
                 Message::InstallConsentBlock(index, !allowed)
             })
-            .label(restriction.title.clone()),
-        );
-    }
-    if restriction.broad {
-        container(line)
-            .width(Length::Fill)
-            .style(|theme: &iced::Theme| {
-                let w = crate::theme::palette(theme).warning;
-                iced::widget::container::Style {
-                    background: Some(iced::Color { a: 0.14, ..w }.into()),
-                    border: iced::Border {
-                        color: iced::Color { a: 0.42, ..w },
-                        width: 1.0,
-                        radius: 6.0.into(),
-                    },
-                    ..Default::default()
-                }
-            })
+            .label(name)
             .into()
-    } else {
-        line.into()
+        }
+    });
+    item.line(control, advanced)
+}
+
+impl Restriction {
+    pub(crate) fn accessible_name(&self) -> String {
+        format!("{} {}", self.title, self.detail)
+    }
+    pub(crate) fn line<'a>(
+        &self,
+        control: Option<Element<'a, Message>>,
+        advanced: bool,
+    ) -> Element<'a, Message> {
+        use enzui_widgets::enz_text::{TextSize, TextTone, enz_text};
+        use iced::widget::{column, container, row};
+        let mut text = column![enz_text(self.title.clone()).weight(iced::font::Weight::Medium)]
+            .width(Length::Fill)
+            .spacing(1);
+        if !self.detail.is_empty() {
+            text = text.push(
+                enz_text(self.detail.clone())
+                    .size(TextSize::Footnote)
+                    .tone(TextTone::Muted),
+            );
+        }
+        if self.added {
+            text = text.push(
+                enzui_widgets::badge::enz_badge(crate::i18n::label("New"))
+                    .tone(enzui_widgets::badge::BadgeTone::Warning)
+                    .into_element(),
+            );
+        }
+        row![container(permission_icon(self.icon)).center_x(48), text]
+            .extend(control)
+            .spacing(8)
+            .align_y(iced::Alignment::Center)
+            .padding([if advanced { 5 } else { 8 }, 0])
+            .into()
     }
 }
 
@@ -1066,6 +1107,20 @@ pub(crate) fn approve_fixture(store: &mut Store) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn advanced_never_hides_new_or_sensitive_access() {
+        let plan = json!({"operations":[{"ref":"app/org.example.App/x86_64/stable",
+            "metadata":{"Context":{"filesystems":"host;xdg-download:ro;","devices":"input;dri;",
+            "sockets":"fallback-x11;wayland;"},"Session Bus Policy":{"org.freedesktop.Flatpak":"talk"}}}],
+            "permission_additions":[{"group":"Context","key":"devices","requested":"dri"}]});
+        let rows = restrictions(&plan, "org.example.App");
+        assert_eq!(rows.len(), 7);
+        assert!(rows[0].added);
+        for row in rows {
+            assert_eq!(row.visible(), row.value != "wayland");
+        }
+    }
 
     fn update_store() -> Store {
         let (mut store, ()) = Store::boot_for_test();

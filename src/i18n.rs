@@ -90,6 +90,18 @@ pub(crate) fn quantity(key: &str, count: u64) -> String {
 
 #[rustfmt::skip]
 const MESSAGES: &[(&str, &str)] = &[
+    ("Startup option", "app-access-startup"),
+    ("Font settings", "app-access-fonts"),
+    ("Advanced", "app-access-advanced"),
+    ("New", "app-access-new"),
+    ("Camera and all devices", "app-access-camera-devices"),
+    ("Microphone and sound", "app-access-microphone-sound"),
+    ("Notifications", "app-access-notifications"),
+    ("Show notifications.", "app-access-show-notifications"),
+    ("Location", "app-access-location"),
+    ("Find your location.", "app-access-find-location"),
+    ("Turn off what the app should not use.", "app-access-choose"),
+    ("Changes take effect next time the app opens.", "app-access-next-launch"),
     (" · does not apply", "app-does-not-apply-a172ec"),
     ("1 hour ago", "app-1-hour-ago-e4bc29"),
     ("32-bit programs", "app-32-bit-programs-2ac933"),

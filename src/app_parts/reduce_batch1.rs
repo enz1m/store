@@ -122,7 +122,14 @@ impl Store {
             }
             return Task::batch(tasks);
         };
+        self.shared_permission_snapshot = None;
+        self.permission_toggles = PermissionTogglesState::Loading;
+        self.clear_permission_error();
+        let inspect = self.permission_service && self.is_installed(&app_id);
         let mut tasks = self.detail_open_tasks(app_id, generation);
+        if inspect {
+            tasks.push(self.dispatch_permission_toggles_load());
+        }
         // The detail scrollable keeps widget-owned state across route
         // swaps. Reset it so app B never inherits app A's deep offset.
         tasks.push(Self::scroll_to_top_operation(DETAIL_SCROLL_ID));

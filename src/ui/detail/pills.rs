@@ -1,36 +1,7 @@
-//! Permission pills, gallery, and columns.
+//! Gallery and columns.
 
 use super::*;
 use iced::widget::column;
-
-/// Badges for declared access, from the permissions dialog's items: each broad
-/// permission in a warning tone, then each kind of narrower access.
-pub(crate) fn permission_pills<'a>(perms: Option<&Permissions>) -> Element<'a, Message> {
-    let Some(p) = perms else {
-        return chrome::muted_line(crate::i18n::label("Permissions unavailable"));
-    };
-    let badges = permission_badges(&permission_groups(p));
-    if badges.is_empty() {
-        return chrome::muted_line(crate::i18n::label("No sandbox exceptions declared"));
-    }
-    let items: Vec<Element<'a, Message>> = badges
-        .into_iter()
-        .map(|(label, broad)| {
-            enz_badge(&label)
-                .tone(if broad {
-                    BadgeTone::Warning
-                } else {
-                    BadgeTone::Accent
-                })
-                .into_element()
-        })
-        .collect();
-    iced::widget::Row::with_children(items)
-        .spacing(SpaceToken::Sm.px())
-        .align_y(Alignment::Center)
-        .wrap()
-        .into()
-}
 
 const GALLERY_STRIP_HEIGHT: f32 = 220.0;
 const GALLERY_STRIP_CELL_WIDTH: f32 = 340.0;

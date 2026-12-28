@@ -203,6 +203,7 @@ pub(crate) fn fixture_permissions() -> Permissions {
         session_bus: Vec::new(),
         system_bus: Vec::new(),
         features: Vec::new(),
+        environment: Vec::new(),
     }
 }
 

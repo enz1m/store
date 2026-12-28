@@ -59,7 +59,11 @@ pub(crate) fn present_sandbox_permissions<'a>(
         // build still in flight.
         rows = rows.push(chrome::muted_line("Reading permissions\u{2026}"));
     } else {
-        for t in store.permission_toggles() {
+        for t in store
+            .permission_toggles()
+            .iter()
+            .filter(|t| !t.key.contains(':'))
+        {
             let key = t.key.clone();
             // Label effective policy rather than misnaming overrides as app defaults.
             let subtitle =

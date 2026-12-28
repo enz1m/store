@@ -159,4 +159,5 @@ pub(crate) struct Permissions {
     pub session_bus: Vec<String>,
     pub system_bus: Vec<String>,
     pub features: Vec<String>,
+    pub environment: Vec<String>,
 }

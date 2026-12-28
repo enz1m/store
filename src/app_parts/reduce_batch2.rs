@@ -38,6 +38,7 @@ impl Store {
     }
 
     pub(crate) fn batch2_sandbox_permissions_retry(&mut self) -> Task<Message> {
+        self.clear_permission_error();
         self.dispatch_permission_toggles_load()
     }
 
@@ -50,8 +51,7 @@ impl Store {
     ) -> Task<Message> {
         self.deferred_owned_reads.retry_settled(request);
         let current = request == self.permission_toggles_read_request
-            && self.detail_read_is_current(&app_id, generation)
-            && self.sandbox_dialog_open;
+            && self.detail_read_is_current(&app_id, generation);
         if current {
             self.permission_toggles = match outcome {
                 services::PermissionTogglesOutcome::ReadyPolicy { toggles, snapshot } => {
@@ -65,7 +65,6 @@ impl Store {
                     PermissionTogglesState::Unavailable
                 }
             };
-            self.clear_permission_error();
         }
         self.pump_deferred_owned_read()
     }
@@ -193,7 +192,7 @@ impl Store {
                 self.set_permission_failure(&failure);
             }
         }
-        if self.permission_override_runner.checked_policy() && self.sandbox_dialog_open {
+        if self.permission_override_runner.checked_policy() {
             return self.dispatch_permission_toggles_load();
         }
         Task::none()
@@ -259,7 +258,7 @@ impl Store {
                 self.set_permission_failure(&failure);
             }
         }
-        if self.permission_override_runner.checked_policy() && self.sandbox_dialog_open {
+        if self.permission_override_runner.checked_policy() {
             return self.dispatch_permission_toggles_load();
         }
         Task::none()

@@ -252,11 +252,8 @@ pub(crate) fn view<'a>(store: &'a Store, app_id: &str, width: f32) -> Element<'a
     .spacing(SECTION_HEADER_GAP);
     let whats_new_block: Element<'a, Message> = whats_new_block.width(Length::Fill).into();
 
-    // The single permissions invoker owns focus restoration; declared and editable policies remain separate surfaces.
-    // The control that opens the read-only dialog. Carries
-    // `PERMISSIONS_INVOKER_ID` so focus returns here on dismissal.
     let open = enz_button(
-        crate::i18n::label("View permissions"),
+        crate::i18n::label("Advanced"),
         Message::OpenPermissionsDialog,
     )
     .kind(ButtonKind::Secondary)
@@ -264,7 +261,6 @@ pub(crate) fn view<'a>(store: &'a Store, app_id: &str, width: f32) -> Element<'a
     .icon("shield")
     .icon_position(enzui_widgets::button::ButtonIconPosition::Leading)
     .id(permissions_invoker_id());
-    // The editing entry point — opens the "Sandbox Permissions" dialog.
     let manage = enz_button(
         crate::i18n::label("Sandbox Permissions"),
         Message::OpenSandboxDialog,
@@ -275,22 +271,13 @@ pub(crate) fn view<'a>(store: &'a Store, app_id: &str, width: f32) -> Element<'a
     .icon_position(enzui_widgets::button::ButtonIconPosition::Leading)
     .id(sandbox_invoker_id());
 
-    let mut permissions_body = column![
-        chrome::muted_line(permission_glance(store.detail_permissions())),
-        permission_pills(store.detail_permissions()),
-    ]
-    .spacing(SpaceToken::Sm.px())
-    .width(Length::Fill);
-    // A failed permission read is typed and retryable: surface the action only
-    // on a real failure, never while the read is still in flight, and never in
-    // place of a declared set. The muted line above already reads
-    // "unavailable" rather than a reassuring "no exceptions" claim.
-    // Editing an app's access goes through the enzimOS permission service;
-    // elsewhere only the read-only view is offered.
+    let mut permissions_body = column![super::permission_list::permission_list(store, Some(width))]
+        .spacing(SpaceToken::Md.px())
+        .width(Length::Fill);
     let mut actions = row![open]
         .spacing(SpaceToken::Sm.px())
         .align_y(Alignment::Center);
-    if store.permission_service {
+    if store.permission_service && store.is_installed(app_id) {
         actions = actions.push(manage);
     }
     if store.detail_permissions_unavailable() {
@@ -315,7 +302,7 @@ pub(crate) fn view<'a>(store: &'a Store, app_id: &str, width: f32) -> Element<'a
     permissions_body = permissions_body
         .push(container(actions.wrap()).padding(iced::Padding::new(0.0).top(SpaceToken::Xs.px())));
     let permissions_block = column![
-        section_header(crate::i18n::label("Permissions & Sandbox"), None),
+        section_header(crate::i18n::label("Permissions"), None),
         detail_card(permissions_body.into()),
     ]
     .spacing(SECTION_HEADER_GAP);

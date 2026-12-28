@@ -26,7 +26,6 @@ impl Store {
             } => {
                 *request == self.permission_toggles_read_request
                     && self.detail_read_is_current(app_id, *generation)
-                    && self.sandbox_dialog_open
             }
         }
     }

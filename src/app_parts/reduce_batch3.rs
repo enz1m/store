@@ -252,14 +252,26 @@ impl Store {
                     self.apply_pending_update_scan();
                     self.retire_stale_featured();
                     let featured = self.ensure_initial_featured_image();
+                    let policy = if self.permission_service
+                        && self.route == Route::Detail
+                        && self
+                            .detail_app_id
+                            .as_deref()
+                            .is_some_and(|id| self.is_installed(id))
+                    {
+                        self.dispatch_permission_toggles_load()
+                    } else {
+                        Task::none()
+                    };
                     if self.search_popup_open {
                         return Task::batch([
                             featured,
+                            policy,
                             self.refresh_search_popup(),
                             self.pump_deferred_owned_read(),
                         ]);
                     }
-                    return Task::batch([featured, self.pump_deferred_owned_read()]);
+                    return Task::batch([featured, policy, self.pump_deferred_owned_read()]);
                 }
                 Err(error) => self.last_error = Some(error),
             }

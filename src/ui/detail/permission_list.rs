@@ -1,12 +1,3 @@
-//! The read-only Permissions dialog's body: what an app may reach, in words.
-//!
-//! Each declared permission becomes a row with an icon, a plain name and a
-//! line saying what it allows, grouped by kind. Broad access (the network,
-//! the home folder and other files outside the app's own, input and other
-//! devices, X11, the whole of D-Bus, and services that run commands outside
-//! the sandbox) is marked with a warning-toned icon. The detail page's summary
-//! and badges are built from the same items.
-
 use super::*;
 use iced::widget::column;
 
@@ -46,7 +37,7 @@ pub(crate) fn describe_shared(value: &str) -> PermissionItem {
     match value {
         "network" => item(
             "globe",
-            "Network",
+            "Internet",
             "Use the internet and your local network.",
             true,
         ),
@@ -72,11 +63,16 @@ pub(crate) fn describe_socket(value: &str) -> PermissionItem {
         "fallback-x11" => item(
             "app-window",
             "X11 display when Wayland is missing",
-            "Only used where there is no Wayland.",
-            false,
+            "Show its windows the older way, which lets it see other X11 windows and keystrokes.",
+            true,
         ),
         // Direct PulseAudio access records the microphone without a portal prompt.
-        "pulseaudio" => item("volume-2", "Sound", "Play and record audio.", true),
+        "pulseaudio" => item(
+            "mic",
+            "Microphone and sound",
+            "Play and record audio.",
+            true,
+        ),
         "pcsc" => item(
             "credit-card",
             "Smart cards",
@@ -115,8 +111,8 @@ pub(crate) fn describe_socket(value: &str) -> PermissionItem {
 pub(crate) fn describe_device(value: &str) -> PermissionItem {
     match value {
         "all" => item(
-            "cpu",
-            "All devices",
+            "camera",
+            "Camera and all devices",
             "Cameras, microphones, game controllers, USB devices and more.",
             true,
         ),
@@ -165,10 +161,6 @@ pub(crate) fn describe_feature(value: &str) -> PermissionItem {
     }
 }
 
-pub(crate) fn describe_filesystem(value: &str) -> PermissionItem {
-    describe_filesystem_for_app(value, None)
-}
-
 pub(crate) fn describe_filesystem_for_app(value: &str, app_id: Option<&str>) -> PermissionItem {
     let (path, mode) = match value.rsplit_once(':') {
         Some((path, mode @ ("ro" | "rw" | "create"))) => (path, mode),
@@ -203,12 +195,18 @@ pub(crate) fn describe_filesystem_for_app(value: &str, app_id: Option<&str>) -> 
             detail: crate::i18n::label("Use PipeWire, for screen sharing and cameras.").to_owned(),
             broad: false,
         },
-        "xdg-run/enzui" if mode == "ro" => PermissionItem {
+        "xdg-run/enzui" | "xdg-run/enzui/center.sock" if mode == "ro" => PermissionItem {
             icon: "layers",
             title: crate::i18n::label("Desktop integration").to_owned(),
             detail: crate::i18n::label("Connect to enzimOS desktop services.").to_owned(),
             broad: false,
         },
+        "xdg-run/enzui/center.sock" => item(
+            "layers",
+            "Desktop integration",
+            "Connect to enzimOS desktop services.",
+            false,
+        ),
         enzui_run if subpath_of(enzui_run, "xdg-run/enzui") => PermissionItem {
             icon: "folder",
             title: enzui_run.to_owned(),
@@ -270,6 +268,17 @@ fn runs_host_commands(name: &str) -> bool {
 
 /// One D-Bus name an app may talk to or own, as its own row.
 pub(crate) fn describe_bus_name(name: &str, policy: &str, system: bool) -> PermissionItem {
+    if policy == "talk" {
+        match name {
+            "org.freedesktop.Notifications" | "org.gtk.Notifications" => {
+                return item("bell", "Notifications", "Show notifications.", false);
+            }
+            "org.freedesktop.GeoClue2" | "org.freedesktop.Geoclue" => {
+                return item("map-pin", "Location", "Find your location.", false);
+            }
+            _ => {}
+        }
+    }
     if !system && name == "org.a11y.Bus" && matches!(policy, "talk" | "see") {
         return PermissionItem {
             icon: "accessibility",
@@ -315,207 +324,103 @@ pub(crate) fn describe_bus_name(name: &str, policy: &str, system: bool) -> Permi
 
 /// One environment variable the app's metadata sets.
 pub(crate) fn describe_environment(name: &str, value: &str) -> PermissionItem {
-    raw("layers", format!("{name}={value}"), String::new(), false)
-}
-
-// D-Bus names an app may reach: a row per bus, with services that run
-// programs outside the sandbox drawn out into their own row.
-fn describe_bus(entries: &[String], system: bool) -> Vec<PermissionItem> {
-    let mut names = Vec::new();
-    let mut host_commands = Vec::new();
-    let mut wildcard = false;
-    for entry in entries {
-        let (name, policy) = match entry.split_once('=') {
-            Some((name, policy)) => (name.trim(), policy.trim()),
-            None => (entry.trim(), ""),
-        };
-        if policy == "none" {
-            continue;
-        }
-        wildcard |= name.contains('*');
-        let line = match policy {
-            "own" => format!("{name} ({})", crate::i18n::label("provides it")),
-            _ => name.to_owned(),
-        };
-        if !system && policy != "see" && runs_host_commands(name) {
-            host_commands.push(line);
-        } else {
-            names.push(line);
-        }
-    }
-    let mut items = Vec::new();
-    if !host_commands.is_empty() {
-        let mut detail =
-            crate::i18n::label("Start any program on this computer without the sandbox's limits.")
-                .to_owned();
-        for name in host_commands {
-            detail.push('\n');
-            detail.push_str(&name);
-        }
-        items.push(PermissionItem {
-            icon: "terminal",
-            title: crate::i18n::label("Programs outside the sandbox").to_owned(),
-            detail,
-            broad: true,
-        });
-    }
-    if !names.is_empty() {
-        let title = if system {
-            crate::i18n::label("System services")
-        } else {
-            crate::i18n::label("Desktop services")
-        };
-        items.push(PermissionItem {
-            icon: "message-square",
-            title: title.to_owned(),
-            detail: names.join("\n"),
-            broad: system || wildcard,
-        });
-    }
-    items
-}
-
-/// The permission groups that have anything in them, in reading order.
-pub(crate) fn permission_groups(perms: &Permissions) -> Vec<(&'static str, Vec<PermissionItem>)> {
-    let mut groups: Vec<(&'static str, Vec<PermissionItem>)> = Vec::new();
-    let mut push = |title: &'static str, mut items: Vec<PermissionItem>| {
-        if !items.is_empty() {
-            // Broad access leads its group, so it is read before scrolling.
-            items.sort_by_key(|item| !item.broad);
-            groups.push((crate::i18n::label(title), items));
-        }
+    let title = if name == "FONTCONFIG_FILE" {
+        "Font settings"
+    } else {
+        "Startup option"
     };
-    // `ipc` is X11's shared memory: it belongs with the display, not the
-    // network.
-    let (network, shared_rest): (Vec<&String>, Vec<&String>) =
-        perms.shared.iter().partition(|v| v.as_str() == "network");
-    push(
-        "Network",
-        network.into_iter().map(|v| describe_shared(v)).collect(),
-    );
-    push(
-        "Display and sound",
-        perms
-            .sockets
-            .iter()
-            .map(|v| describe_socket(v))
-            .chain(shared_rest.into_iter().map(|v| describe_shared(v)))
-            .collect(),
-    );
-    push(
-        "Devices",
-        perms.devices.iter().map(|v| describe_device(v)).collect(),
-    );
-    push(
-        "Files",
-        perms
-            .filesystems
-            .iter()
-            // A leading `!` revokes access: nothing to declare.
-            .filter(|v| !v.starts_with('!'))
-            .map(|v| describe_filesystem(v))
-            .collect(),
-    );
-    push(
-        "Features",
-        perms.features.iter().map(|v| describe_feature(v)).collect(),
-    );
-    let mut services = describe_bus(&perms.session_bus, false);
-    services.extend(describe_bus(&perms.system_bus, true));
-    push("Services", services);
-    groups
+    raw(
+        "layers",
+        crate::i18n::text(title),
+        format!("{name}={value}"),
+        false,
+    )
 }
 
-/// The detail page's badges: each broad permission by name, then each group
-/// that also holds narrower access, with whether the badge marks broad access.
-pub(crate) fn permission_badges(
-    groups: &[(&'static str, Vec<PermissionItem>)],
-) -> Vec<(String, bool)> {
-    let broad = groups
-        .iter()
-        .flat_map(|(_, items)| items.iter().filter(|item| item.broad))
-        .map(|item| (item.title.clone(), true));
-    let narrow = groups
-        .iter()
-        .filter(|(_, items)| items.iter().any(|item| !item.broad))
-        .map(|(title, _)| ((*title).to_owned(), false));
-    broad.chain(narrow).collect()
-}
-
-/// One described permission as a list row.
-fn permission_row<'a>(entry: PermissionItem) -> Element<'a, Message> {
-    let broad = entry.broad;
-    let icon = enzui_widgets::icon::enz_icon(entry.icon)
-        .size(18.0)
-        .tint_resolved(move |t| {
-            let p = crate::theme::palette(t);
-            if broad { p.warning } else { p.text_muted }
-        })
-        .into_element();
-    let mut text = column![
-        enz_text(entry.title)
-            .size(TextSize::Body)
-            .color_resolved(|t| crate::theme::palette(t).text),
-    ]
-    .spacing(2.0)
-    .width(Length::Fill);
-    if !entry.detail.is_empty() {
-        text = text.push(
-            enz_text(entry.detail)
-                .size(TextSize::Footnote)
-                .tone(TextTone::Muted),
-        );
-    }
-    row![
-        container(icon).padding(iced::Padding::new(0.0).top(1.0)),
-        text
-    ]
-    .spacing(SpaceToken::Md.px())
-    .align_y(Alignment::Start)
-    .padding([SpaceToken::Sm.px(), SpaceToken::Md.px()])
-    .into()
-}
-
-/// The dialog's body: a summary, then each group as a framed list.
-pub(crate) fn permission_list<'a>(perms: Option<&Permissions>) -> Element<'a, Message> {
-    let Some(perms) = perms else {
+pub(super) fn permission_list<'a>(store: &Store, width: Option<f32>) -> Element<'a, Message> {
+    let app = store.detail_app_id_ref().unwrap_or("");
+    let checked = store
+        .shared_permission_snapshot
+        .as_ref()
+        .filter(|s| store.is_installed(app) && s["subject"]["app_id"] == app)
+        .map(|s| crate::services::Permissions::from(&s["metadata"]));
+    let Some(perms) = checked.as_ref().or_else(|| store.detail_permissions()) else {
         return chrome::muted_line(crate::i18n::label("Permission metadata is unavailable."));
     };
-    let mut body = column![
-        enz_text(permission_glance(Some(perms)))
-            .size(TextSize::Footnote)
-            .tone(TextTone::Muted)
-    ]
-    .spacing(SpaceToken::Md.px())
-    .width(Length::Fill);
-    for (title, items) in permission_groups(perms) {
-        let mut list = column![].width(Length::Fill);
-        for (index, entry) in items.into_iter().enumerate() {
-            if index > 0 {
-                list = list.push(chrome::hairline());
+    let rows = crate::install_consent::permission_rows(perms, app, &Default::default());
+    let control = |item: &crate::install_consent::Restriction| -> Option<Element<'a, Message>> {
+        checked.as_ref()?;
+        let key = item.key();
+        let toggle = store.permission_toggles().iter().find(|t| t.key == key)?;
+        item.blockable.then(|| {
+            enzui_widgets::switch::switch(toggle.enabled, move |enabled| {
+                Message::TogglePermission(key.clone(), enabled)
+            })
+            .label(item.accessible_name())
+            .into()
+        })
+    };
+    if rows.is_empty() {
+        return chrome::muted_line(crate::i18n::label("No sandbox exceptions declared"));
+    }
+    let mut list = column![].spacing(16).width(Length::Fill);
+    if let Some(width) = width {
+        let visible: Vec<_> = rows.iter().filter(|r| r.visible()).collect();
+        let columns = if width < 560.0 {
+            1
+        } else if width < 840.0 {
+            2
+        } else {
+            3
+        };
+        for chunk in visible.chunks(columns) {
+            let mut cells = row![].spacing(28);
+            for item in chunk {
+                let text = column![
+                    enz_text(item.title.clone()).weight(iced::font::Weight::Medium),
+                    enz_text(item.detail.clone())
+                        .size(TextSize::Footnote)
+                        .tone(TextTone::Muted)
+                ]
+                .spacing(1)
+                .width(Length::Fill);
+                cells = cells.push(
+                    row![crate::install_consent::permission_icon(item.icon), text]
+                        .extend(control(item))
+                        .spacing(10)
+                        .align_y(Alignment::Center)
+                        .width(Length::Fill),
+                );
             }
-            list = list.push(permission_row(entry));
+            for _ in chunk.len()..columns {
+                cells = cells.push(Space::new().width(Length::Fill));
+            }
+            list = list.push(cells);
         }
-        body = body.push(
-            column![
-                chrome::section_label(title),
-                enz_surface(list)
-                    .tone(SurfaceTone::SurfaceAlt)
-                    .border_style(BorderStyle::Thin)
-                    .border_width(1.0)
-                    .radius(10.0)
-                    .fill_width()
-                    .into_element(),
-            ]
-            .spacing(SpaceToken::Xs.px()),
+    } else {
+        for item in rows {
+            list = list.push(item.line(control(&item), true));
+        }
+    }
+    if checked.is_some() {
+        list = list.push(chrome::muted_line(crate::i18n::label(
+            "Changes take effect next time the app opens.",
+        )));
+    }
+    if let Some(error) = store.permission_error() {
+        list = list.push(
+            enz_text(error.to_owned())
+                .size(TextSize::Footnote)
+                .color_resolved(|t| crate::theme::palette(t).danger),
         );
     }
-    body.into()
+    list.into()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::services::Permissions;
 
     fn perms(build: impl FnOnce(&mut Permissions)) -> Permissions {
         let mut perms = Permissions::default();
@@ -528,9 +433,8 @@ mod tests {
     }
 
     fn broad_flags(perms: &Permissions) -> Vec<bool> {
-        permission_groups(perms)
+        crate::install_consent::permission_rows(perms, "", &Default::default())
             .into_iter()
-            .flat_map(|(_, items)| items)
             .map(|item| item.broad)
             .collect()
     }
