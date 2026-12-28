@@ -548,3 +548,5 @@ app-access-next-launch = Zmiany zaczną obowiązywać przy następnym uruchomien
 app-access-startup = Opcja uruchamiania
 app-access-fonts = Ustawienia czcionek
 app-declared-permissions-only = Tylko zadeklarowane uprawnienia
+app-update-access = Nowe uprawnienia są włączone. Możesz je wyłączyć poniżej.
+app-find-network-devices = Znajdowanie urządzeń w sieci

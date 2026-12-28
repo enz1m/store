@@ -330,6 +330,7 @@ impl Store {
         self.operation_completions.insert(
             task.id.clone(),
             OperationCompletion {
+                new_access: Vec::new(),
                 task: Box::pin(task.completion),
                 progress_drained: task.progress_drained,
                 worker_exited: task.worker_exited,
@@ -471,7 +472,7 @@ impl Store {
                 // allocates a new identity, so this cannot strand or reuse a
                 // token, and a stale Cancel now finds nothing to fire.
                 self.operation_cancels.remove(&id);
-                self.operation_completions.remove(&id);
+                let completed = self.operation_completions.remove(&id);
                 let activity_key = self.active_activity_keys.remove(&id);
                 match (finished.as_ref(), activity_key) {
                     (Some((kind, name)), Some(key)) if succeeded => {
@@ -509,6 +510,16 @@ impl Store {
                 let update_finished = finished
                     .as_ref()
                     .is_some_and(|(kind, _)| *kind == OpKind::Update);
+                if succeeded
+                    && let Some(completed) = completed
+                    && !completed.new_access.is_empty()
+                    && let Some((OpKind::Update, name)) = &finished
+                    && let Some(data) = self.capabilities.data()
+                    && let Err(error) =
+                        data.permission_notice((app_id.clone(), name.clone(), completed.new_access))
+                {
+                    eprintln!("Store: {error}");
+                }
                 if succeeded {
                     // The installed list is re-read below, but the action slot
                     // this operation occupied is handed back on this frame, so

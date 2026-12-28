@@ -250,6 +250,7 @@ impl Store {
                     self.installed_known = true;
                     self.enrich_installed();
                     self.apply_pending_update_scan();
+                    let waiting = self.open_waiting_review();
                     self.retire_stale_featured();
                     let featured = self.ensure_initial_featured_image();
                     let policy = if self.permission_service
@@ -265,13 +266,19 @@ impl Store {
                     };
                     if self.search_popup_open {
                         return Task::batch([
+                            waiting,
                             featured,
                             policy,
                             self.refresh_search_popup(),
                             self.pump_deferred_owned_read(),
                         ]);
                     }
-                    return Task::batch([featured, policy, self.pump_deferred_owned_read()]);
+                    return Task::batch([
+                        waiting,
+                        featured,
+                        policy,
+                        self.pump_deferred_owned_read(),
+                    ]);
                 }
                 Err(error) => self.last_error = Some(error),
             }
@@ -410,6 +417,7 @@ impl Store {
                 tasks.push(self.read_enzimos_catalogue(request));
                 tasks.push(self.read_support_index(request));
                 tasks.push(self.resume_catalog_install());
+                tasks.push(self.open_waiting_review());
                 tasks.push(self.resume_catalog_detail());
                 if self.search_popup_open {
                     tasks.push(self.refresh_search_popup());

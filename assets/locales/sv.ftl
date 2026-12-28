@@ -529,3 +529,5 @@ app-access-next-launch = Ändringarna börjar gälla nästa gång appen öppnas.
 app-access-startup = Startalternativ
 app-access-fonts = Typsnittsinställningar
 app-declared-permissions-only = Endast deklarerade behörigheter
+app-update-access = Nya behörigheter är på. Du kan stänga av dem nedan.
+app-find-network-devices = Hitta enheter i ditt nätverk

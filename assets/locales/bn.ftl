@@ -531,3 +531,5 @@ app-access-next-launch = পরের বার অ্যাপ খুললে 
 app-access-startup = চালুর সেটিং
 app-access-fonts = ফন্ট সেটিংস
 app-declared-permissions-only = শুধু ঘোষিত অনুমতি
+app-update-access = নতুন অনুমতিগুলি চালু আছে। আপনি নীচে সেগুলি বন্ধ করতে পারেন।
+app-find-network-devices = আপনার নেটওয়ার্কে ডিভাইস খুঁজুন

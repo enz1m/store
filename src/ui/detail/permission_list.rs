@@ -273,6 +273,14 @@ pub(crate) fn describe_bus_name(name: &str, policy: &str, system: bool) -> Permi
             "org.freedesktop.Notifications" | "org.gtk.Notifications" => {
                 return item("bell", "Notifications", "Show notifications.", false);
             }
+            "org.freedesktop.Avahi" if system => {
+                return raw(
+                    "network",
+                    crate::i18n::label("Find devices on your network").into(),
+                    crate::i18n::label("System services").into(),
+                    true,
+                );
+            }
             "org.freedesktop.GeoClue2" | "org.freedesktop.Geoclue" => {
                 return item("map-pin", "Location", "Find your location.", false);
             }

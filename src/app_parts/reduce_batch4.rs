@@ -108,6 +108,8 @@ impl Store {
     }
 
     pub(crate) fn batch4_update_requested(&mut self, id: String, name: String) -> Task<Message> {
+        // The individual review now owns this decision, including Cancel.
+        self.pending_update_reviews.retain(|(app, _)| app != &id);
         self.start_operation(id, name, OpKind::Update)
     }
 
@@ -152,7 +154,11 @@ impl Store {
             return Task::none();
         }
         if let Some((id, name)) = self.pending_update_reviews.pop_front() {
-            self.start_operation(id, name, OpKind::Update)
+            let task = self.start_operation(id.clone(), name, OpKind::Update);
+            if let Some(review) = self.install_consent.as_mut().filter(|r| r.app_id == id) {
+                review.batch = true;
+            }
+            task
         } else {
             Task::none()
         }

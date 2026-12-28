@@ -12,6 +12,7 @@ pub(crate) struct PendingCatalogInstall {
 pub(crate) struct Store {
     /// Framework-owned launch forwarding and activation.
     pub(crate) instance: enzui_widgets::single_instance::SingleInstance,
+    pub(crate) review_link: Option<String>,
     pub(crate) pending_update_reviews: std::collections::VecDeque<(String, String)>,
     pub(crate) install_consent: Option<crate::install_consent::Consent>,
     pub(crate) install_review_generation: u64,

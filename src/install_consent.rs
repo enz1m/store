@@ -24,7 +24,37 @@ pub(crate) struct Restriction {
     pub blocked: bool,
 }
 
+pub(crate) fn review_link(uri: &str) -> Option<String> {
+    let id = uri.strip_prefix("enzim-store:review/")?;
+    crate::flatpak_args::validate_app_id(id).ok()?;
+    Some(id.to_owned())
+}
+
+impl Store {
+    pub(crate) fn open_waiting_review(&mut self) -> Task<Message> {
+        if !self.installed_known
+            || !matches!(self.remotes_load, services::RemoteLoad::Loaded)
+            || self.install_consent.is_some()
+            || !self.pending_update_reviews.is_empty()
+        {
+            return Task::none();
+        }
+        let Some(id) = self.review_link.take().filter(|id| self.is_installed(id)) else {
+            return Task::none();
+        };
+        let name = self.app_display_name(&id).unwrap_or_else(|| id.clone());
+        let detail = self.batch1_open_app_detail(id.clone());
+        let review = self.start_operation(id, name, OpKind::Update);
+        if let Some(consent) = self.install_consent.as_mut() {
+            consent.from_notice = true;
+        }
+        Task::batch([detail, review])
+    }
+}
+
 pub(crate) struct Consent {
+    pub(crate) batch: bool,
+    from_notice: bool,
     pub generation: u64,
     pub kind: OpKind,
     pub app_id: String,
@@ -151,6 +181,8 @@ impl Store {
             }),
         );
         self.install_consent = Some(Consent {
+            batch: false,
+            from_notice: false,
             generation,
             kind,
             app_id: app_id.clone(),
@@ -256,10 +288,37 @@ impl Store {
                     return Task::none();
                 }
                 consent.restrictions = restrictions(&plan, &consent.app_id);
-                let unattended = confirms_without_review(&plan);
+                let unattended = !consent.from_notice
+                    && (confirms_without_review(&plan)
+                        || (consent.batch && !consent.direct && signatures_verified(&plan)));
+                let mut titles = Vec::new();
+                if unattended && consent.batch {
+                    for row in consent.restrictions.iter().filter(|row| row.added) {
+                        let title = match row.category.as_str() {
+                            "system_bus" | "session_bus" if row.title.contains('.') => &row.detail,
+                            _ => &row.title,
+                        };
+                        if !titles.contains(title) {
+                            titles.push(title.clone());
+                        }
+                    }
+                    if !undescribed_additions(&plan, &consent.restrictions).is_empty() {
+                        titles.push(crate::i18n::label("New access in this update").into());
+                    }
+                }
                 consent.plan = Some(plan);
                 if unattended {
-                    return self.confirm_install_consent();
+                    let app = consent.app_id.clone();
+                    let task = self.confirm_install_consent();
+                    if !titles.is_empty()
+                        && let Some(attempt) = self.operation_attempts.get(&app)
+                        && let Some(completion) = self
+                            .operation_completions
+                            .get_mut(&crate::model::OperationId::new(app, *attempt))
+                    {
+                        completion.new_access = titles;
+                    }
+                    return task;
                 }
             }
             Err(error) => consent.error = Some(error),
@@ -277,7 +336,7 @@ impl Store {
             .focus
             .reduce::<Message>(ModalHostEvent::Dismissed(DismissCause::CancelAction))
             .into_task()
-            .chain(self.review_next_update_after(consent.kind))
+            .chain(self.start_next_update_review())
     }
 
     pub(crate) fn install_consent_host(&mut self, event: ModalHostEvent) -> Task<Message> {
@@ -289,21 +348,10 @@ impl Store {
             self.confirmed_install = None;
             if let Some(consent) = self.install_consent.take() {
                 consent.cancellation.cancel();
-                return outcome
-                    .into_task()
-                    .chain(self.review_next_update_after(consent.kind));
+                return outcome.into_task().chain(self.start_next_update_review());
             }
         }
         outcome.into_task()
-    }
-
-    // Declining one update review skips only that app; Update all moves on to the next.
-    fn review_next_update_after(&mut self, declined: OpKind) -> Task<Message> {
-        if declined == OpKind::Update {
-            self.start_next_update_review()
-        } else {
-            Task::none()
-        }
     }
 
     pub(crate) fn block_install_permission(
@@ -478,6 +526,31 @@ pub(crate) fn restrictions(plan: &Value, app_id: &str) -> Vec<Restriction> {
         app_id,
         &added_entries(plan),
     );
+    for row in &mut rows {
+        if plan["override_sources"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|source| {
+                let policy = &source["policy"];
+                let name = row.value.split('=').next().unwrap_or_default();
+                match row.category.as_str() {
+                    "system_bus" => policy["System Bus Policy"][name] == "none",
+                    "session_bus" => policy["Session Bus Policy"][name] == "none",
+                    "environment" => policy["Context"]["unset-environment"]
+                        .as_str()
+                        .is_some_and(|s| s.split(';').any(|v| v == name)),
+                    key => policy["Context"][key]
+                        .as_str()
+                        .is_some_and(|s| s.split(';').any(|v| v.strip_prefix('!') == Some(name))),
+                }
+            })
+        {
+            row.added = false;
+            row.blocked = true;
+            row.blockable = false;
+        }
+    }
     rows.sort_by_key(|row| (!row.added, !row.broad, !row.visible()));
     // The permission worker accepts at most 64 edits per transaction.
     for row in rows.iter_mut().filter(|row| row.blockable).skip(64) {
@@ -665,7 +738,7 @@ pub(crate) fn permission_rows(
 
 /// Whether a review row describes this added `(category, entry)`.
 fn describes_addition(row: &Restriction, category: &str, entry: &str) -> bool {
-    row.added
+    (row.added || row.blocked)
         && row.category == category
         && match category {
             "session_bus" | "system_bus" => row.value.split('=').next() == Some(entry),
@@ -747,6 +820,7 @@ pub(crate) fn package_count_label(count: usize) -> String {
 
 /// Explains the restriction switches once, above them, instead of repeating
 /// the same subtitle under every row.
+const UPDATE_ACCESS: &str = "New permissions are on. You can turn them off below.";
 pub(crate) const RESTRICTIONS_EXPLAINER: &str = "Turn off what the app should not use.";
 
 pub(crate) fn present<'a>(
@@ -778,7 +852,17 @@ pub(crate) fn present<'a>(
     };
     let mut heading = column![title].spacing(3).width(Length::Fill);
     if consent.plan.is_some() && consent.error.is_none() {
-        heading = heading.push(muted(crate::i18n::label(RESTRICTIONS_EXPLAINER).to_owned()));
+        let subtitle = if update
+            && consent
+                .restrictions
+                .iter()
+                .any(|r| r.added && r.blockable && !r.blocked)
+        {
+            UPDATE_ACCESS
+        } else {
+            RESTRICTIONS_EXPLAINER
+        };
+        heading = heading.push(muted(crate::i18n::label(subtitle).to_owned()));
     }
     let header = row![
         chrome::app_icon(store.app_icon_image(&consent.app_id), &consent.name, 48.0),
@@ -805,7 +889,10 @@ pub(crate) fn present<'a>(
                 crate::i18n::label("One or more package sources do not verify signatures. Install only if you trust these sources."),
             ));
         }
-        if update && adds_access(plan) {
+        if update
+            && (consent.restrictions.iter().any(|r| r.added)
+                || !undescribed_additions(plan, &consent.restrictions).is_empty())
+        {
             body = body.push(muted(crate::i18n::label("This update changes requested access. Your existing restrictions remain in place.").to_owned()));
             for line in undescribed_additions(plan, &consent.restrictions) {
                 body = body.push(
@@ -1001,9 +1088,9 @@ fn inline_warning<'a>(heading: &str, note: &str) -> Element<'a, Message> {
 }
 
 fn review_row<'a>(item: &Restriction, index: usize, advanced: bool) -> Element<'a, Message> {
-    let control = item.blockable.then(|| {
+    let control = (item.blockable || item.blocked).then(|| {
         let name = item.accessible_name();
-        if advanced {
+        if advanced && item.blockable {
             iced::widget::container(
                 enzui_widgets::checkbox::enz_checkbox(!item.blocked, "", move |allowed| {
                     Message::InstallConsentBlock(index, !allowed)
@@ -1017,6 +1104,7 @@ fn review_row<'a>(item: &Restriction, index: usize, advanced: bool) -> Element<'
             enzui_widgets::switch::switch(!item.blocked, move |allowed| {
                 Message::InstallConsentBlock(index, !allowed)
             })
+            .read_only(!item.blockable)
             .label(name)
             .into()
         }
@@ -1147,6 +1235,30 @@ mod tests {
     }
 
     #[test]
+    fn update_all_counts_only_new_access_left_on_by_the_user() {
+        let mut store = update_store();
+        let _ = store.update(Message::UpdateAllRequested);
+        let consent = store.install_consent.as_ref().unwrap();
+        let generation = consent.generation;
+        let mut plan = update_plan(consent, true);
+        plan["remote"]["gpg_verify"] = json!(true);
+        plan["operations"][0]["remote_identity"] = json!({"gpg_verify":true});
+        plan["operations"][0]["metadata"]["Context"]["sockets"] = json!("pulseaudio;");
+        plan["permission_additions"] = json!([
+            {"group":"Context","key":"shared","requested":"network"},
+            {"group":"Context","key":"sockets","requested":"pulseaudio"}
+        ]);
+        plan["override_sources"] = json!([{"policy":{"Context":{"shared":"!network;"}}}]);
+        let _ = store.install_review_loaded(generation, Ok(plan));
+        assert!(store.install_consent.is_none());
+        let id = crate::model::OperationId::new("org.test.First", 1);
+        assert_eq!(
+            store.operation_completions[&id].new_access,
+            [crate::i18n::label("Microphone and sound")]
+        );
+    }
+
+    #[test]
     fn without_the_permission_service_an_update_adding_access_waits_with_it_highlighted() {
         let mut store = update_store();
         store.permission_service = false;
@@ -1167,10 +1279,7 @@ mod tests {
             .collect();
         assert_eq!(added, [("pulseaudio", true)]);
         assert!(store.operations.is_empty());
-        assert!(crate::catalog_tests::render_finds(
-            &store,
-            RESTRICTIONS_EXPLAINER
-        ));
+        assert!(crate::catalog_tests::render_finds(&store, UPDATE_ACCESS));
         let _ = store.update(Message::InstallConsentCancel);
         assert!(store.operations.is_empty());
         assert!(store.confirmed_install.is_none());

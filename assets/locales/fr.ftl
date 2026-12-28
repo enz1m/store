@@ -529,3 +529,5 @@ app-access-next-launch = Les modifications prendront effet au prochain lancement
 app-access-startup = Option de démarrage
 app-access-fonts = Réglages des polices
 app-declared-permissions-only = Autorisations déclarées uniquement
+app-update-access = Les nouvelles autorisations sont activées. Vous pouvez les désactiver ci-dessous.
+app-find-network-devices = Rechercher des appareils sur votre réseau

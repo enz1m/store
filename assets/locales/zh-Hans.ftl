@@ -531,3 +531,5 @@ app-access-next-launch = 下次打开应用时更改将生效。
 app-access-startup = 启动选项
 app-access-fonts = 字体设置
 app-declared-permissions-only = 仅显示声明的权限
+app-update-access = 新权限已开启。你可以在下方关闭。
+app-find-network-devices = 查找网络中的设备

@@ -531,3 +531,5 @@ app-access-next-launch = Perubahan berlaku saat aplikasi dibuka kembali.
 app-access-startup = Opsi mulai
 app-access-fonts = Pengaturan fon
 app-declared-permissions-only = Hanya izin yang dinyatakan
+app-update-access = Izin baru aktif. Anda bisa menonaktifkannya di bawah.
+app-find-network-devices = Menemukan perangkat di jaringan Anda

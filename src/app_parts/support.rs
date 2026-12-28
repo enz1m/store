@@ -367,6 +367,7 @@ pub(crate) const CLOSE_RECOVERY_UNKNOWN: &str = "Background requests were stoppe
 pub(crate) const CLOSE_RECOVERY_PANICKED: &str = "A background worker ended unexpectedly while closing. Its result is unknown; refresh before relying on this page.";
 
 pub(crate) struct OperationCompletion {
+    pub(crate) new_access: Vec<String>,
     pub(crate) task:
         std::pin::Pin<Box<enzui_core::blocking_task::BlockingTask<flatpak::OperationTerminal>>>,
     pub(crate) progress_drained: std::sync::Arc<std::sync::atomic::AtomicBool>,

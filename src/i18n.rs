@@ -100,6 +100,8 @@ const MESSAGES: &[(&str, &str)] = &[
     ("Show notifications.", "app-access-show-notifications"),
     ("Location", "app-access-location"),
     ("Find your location.", "app-access-find-location"),
+    ("Find devices on your network", "app-find-network-devices"),
+    ("New permissions are on. You can turn them off below.", "app-update-access"),
     ("Turn off what the app should not use.", "app-access-choose"),
     ("Changes take effect next time the app opens.", "app-access-next-launch"),
     (" · does not apply", "app-does-not-apply-a172ec"),

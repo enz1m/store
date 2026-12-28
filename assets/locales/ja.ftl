@@ -531,3 +531,5 @@ app-access-next-launch = 変更は次回アプリを開いたときに反映さ�
 app-access-startup = 起動オプション
 app-access-fonts = フォント設定
 app-declared-permissions-only = 宣言された権限のみ
+app-update-access = 新しい権限はオンです。下でオフにできます。
+app-find-network-devices = ネットワーク上のデバイスを探す

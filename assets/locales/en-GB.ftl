@@ -24,3 +24,5 @@ app-access-next-launch = Changes take effect next time the app opens.
 app-access-startup = Startup option
 app-access-fonts = Font settings
 app-declared-permissions-only = Declared permissions only
+app-update-access = New permissions are on. You can turn them off below.
+app-find-network-devices = Find devices on your network

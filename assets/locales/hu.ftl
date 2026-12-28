@@ -529,3 +529,5 @@ app-access-next-launch = A változtatások az alkalmazás következő indítása
 app-access-startup = Indítási beállítás
 app-access-fonts = Betűkészlet-beállítások
 app-declared-permissions-only = Csak a bejelentett engedélyek
+app-update-access = Az új engedélyek be vannak kapcsolva. Alább kikapcsolhatod őket.
+app-find-network-devices = Eszközök keresése a hálózaton

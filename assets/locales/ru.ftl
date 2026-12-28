@@ -531,3 +531,5 @@ app-access-next-launch = Изменения вступят в силу при с
 app-access-startup = Параметр запуска
 app-access-fonts = Настройки шрифтов
 app-declared-permissions-only = Только заявленные разрешения
+app-update-access = Новые разрешения включены. Их можно отключить ниже.
+app-find-network-devices = Поиск устройств в вашей сети

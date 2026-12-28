@@ -531,3 +531,5 @@ app-access-next-launch = अगली बार ऐप खोलने पर �
 app-access-startup = स्टार्टअप विकल्प
 app-access-fonts = फ़ॉन्ट सेटिंग
 app-declared-permissions-only = केवल घोषित अनुमतियाँ
+app-update-access = नई अनुमतियाँ चालू हैं। आप इन्हें नीचे बंद कर सकते हैं।
+app-find-network-devices = अपने नेटवर्क पर डिवाइस ढूँढना

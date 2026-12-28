@@ -529,3 +529,5 @@ app-access-next-launch = Wijzigingen gaan in wanneer je de app opnieuw opent.
 app-access-startup = Opstartoptie
 app-access-fonts = Lettertype-instellingen
 app-declared-permissions-only = Alleen opgegeven machtigingen
+app-update-access = Nieuwe rechten staan aan. Je kunt ze hieronder uitzetten.
+app-find-network-devices = Apparaten in je netwerk zoeken
