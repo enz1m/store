@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.34 — 2026-12-28
+
+- Update all now tells you which apps gained permissions. Open the notification to review them in Settings.
+- Background updates that need new access wait for you to review them in Store.
+
 ## 0.1.33 — 2026-12-28
 
 - See which permissions an app actually has and change one without affecting the others.
