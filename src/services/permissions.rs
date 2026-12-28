@@ -61,14 +61,17 @@ fn parse_metadata(raw: &str) -> Permissions {
 impl From<&serde_json::Value> for Permissions {
     fn from(metadata: &serde_json::Value) -> Self {
         let list = |key: &str| {
-            metadata["Context"][key]
-                .as_str()
-                .unwrap_or_default()
-                .split(';')
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned)
-                .collect()
+            let raw = metadata["Context"][key].as_str().unwrap_or_default();
+            let mut escaped = false;
+            raw.split(|c| {
+                let separator = c == ';' && !escaped;
+                escaped = c == '\\' && !escaped;
+                separator
+            })
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect()
         };
         let pairs = |group: &str| {
             metadata[group]
@@ -97,7 +100,7 @@ impl From<&serde_json::Value> for Permissions {
 // without re-installing. The override file lives at
 // `~/.local/share/flatpak/overrides/<app-id>` and uses the same keyfile
 // format as the app metadata. We read the current overrides, present
-// common toggles, and write changes via `flatpak override --user`.
+// common toggles, and send edits to the permission service.
 
 /// A single toggleable permission in the editing UI.
 #[derive(Clone, Debug, PartialEq, Eq)]

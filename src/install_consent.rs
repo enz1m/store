@@ -478,7 +478,7 @@ pub(crate) fn restrictions(plan: &Value, app_id: &str) -> Vec<Restriction> {
         app_id,
         &added_entries(plan),
     );
-    rows.sort_by_key(|row| (!row.added, !row.visible(), !row.broad));
+    rows.sort_by_key(|row| (!row.added, !row.broad, !row.visible()));
     // The permission worker accepts at most 64 edits per transaction.
     for row in rows.iter_mut().filter(|row| row.blockable).skip(64) {
         row.blockable = false;
@@ -490,13 +490,13 @@ impl Restriction {
     pub(crate) fn visible(&self) -> bool {
         let name = self.value.split('=').next().unwrap_or_default();
         self.added
+            || self.broad
             || match self.category.as_str() {
                 "filesystems" => {
-                    self.broad
-                        || !(matches!(name, "xdg-run/enzui" | "xdg-run/enzui/center.sock")
-                            || ((name.starts_with("~/.local/state/enzui/apps/")
-                                || name.starts_with("xdg-state/enzui/apps/"))
-                                && name.ends_with(".credential.json")))
+                    !(matches!(name, "xdg-run/enzui" | "xdg-run/enzui/center.sock")
+                        || ((name.starts_with("~/.local/state/enzui/apps/")
+                            || name.starts_with("xdg-state/enzui/apps/"))
+                            && name.ends_with(".credential.json")))
                 }
                 "sockets" => matches!(
                     name,
@@ -504,8 +504,7 @@ impl Restriction {
                 ),
                 "devices" => matches!(name, "input" | "all" | "usb"),
                 "session_bus" | "system_bus" => {
-                    (self.category == "session_bus" && self.broad)
-                        || name.contains('*')
+                    name.contains('*')
                         || matches!(
                             name,
                             "org.freedesktop.Notifications"
@@ -521,7 +520,7 @@ impl Restriction {
                                 | "org.gnome.Mutter.ScreenCast"
                         )
                 }
-                _ => self.broad,
+                _ => false,
             }
     }
 

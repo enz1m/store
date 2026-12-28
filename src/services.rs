@@ -36,6 +36,7 @@ include!("services/progress.rs");
 include!("services/remotes_mgmt.rs");
 include!("services/permissions.rs");
 mod shared_permissions;
+pub(crate) use shared_permissions::installed_rows;
 
 /// Maximum retained recent searches, ordered newest first.
 pub(crate) const RECENT_SEARCHES_LIMIT: usize = 8;

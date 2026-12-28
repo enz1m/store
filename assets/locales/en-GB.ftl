@@ -23,3 +23,4 @@ app-access-choose = Turn off what the app should not use.
 app-access-next-launch = Changes take effect next time the app opens.
 app-access-startup = Startup option
 app-access-fonts = Font settings
+app-declared-permissions-only = Declared permissions only

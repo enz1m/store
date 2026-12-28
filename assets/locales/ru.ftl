@@ -530,3 +530,4 @@ app-access-choose = Отключите то, что приложение не д
 app-access-next-launch = Изменения вступят в силу при следующем запуске приложения.
 app-access-startup = Параметр запуска
 app-access-fonts = Настройки шрифтов
+app-declared-permissions-only = Только заявленные разрешения

@@ -54,9 +54,7 @@ pub(crate) fn present_sandbox_permissions<'a>(
             .icon("refresh-cw")
             .aria_label(crate::i18n::label("Retry reading sandbox permissions")),
         );
-    } else if store.permission_toggles().is_empty() {
-        // COMMON_TOGGLES is never empty once Ready, so an empty model is the
-        // build still in flight.
+    } else if !store.permission_toggles_ready() {
         rows = rows.push(chrome::muted_line("Reading permissions\u{2026}"));
     } else {
         for t in store

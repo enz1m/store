@@ -528,3 +528,4 @@ app-access-choose = Kapcsold ki, amit az alkalmazás nem használhat.
 app-access-next-launch = A változtatások az alkalmazás következő indításakor lépnek életbe.
 app-access-startup = Indítási beállítás
 app-access-fonts = Betűkészlet-beállítások
+app-declared-permissions-only = Csak a bejelentett engedélyek

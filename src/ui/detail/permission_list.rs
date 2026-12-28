@@ -343,11 +343,15 @@ pub(super) fn permission_list<'a>(store: &Store, width: Option<f32>) -> Element<
         .shared_permission_snapshot
         .as_ref()
         .filter(|s| store.is_installed(app) && s["subject"]["app_id"] == app)
-        .map(|s| crate::services::Permissions::from(&s["metadata"]));
-    let Some(perms) = checked.as_ref().or_else(|| store.detail_permissions()) else {
+        .map(Box::as_ref);
+    let mut rows = if let Some(snapshot) = checked {
+        crate::services::installed_rows(snapshot)
+    } else if let Some(perms) = store.detail_permissions() {
+        crate::install_consent::permission_rows(perms, app, &Default::default())
+    } else {
         return chrome::muted_line(crate::i18n::label("Permission metadata is unavailable."));
     };
-    let rows = crate::install_consent::permission_rows(perms, app, &Default::default());
+    rows.sort_by_key(|r| !r.broad);
     let control = |item: &crate::install_consent::Restriction| -> Option<Element<'a, Message>> {
         checked.as_ref()?;
         let key = item.key();
@@ -364,6 +368,11 @@ pub(super) fn permission_list<'a>(store: &Store, width: Option<f32>) -> Element<
         return chrome::muted_line(crate::i18n::label("No sandbox exceptions declared"));
     }
     let mut list = column![].spacing(16).width(Length::Fill);
+    if checked.is_none() && store.is_installed(app) {
+        list = list.push(chrome::muted_line(crate::i18n::label(
+            "Declared permissions only",
+        )));
+    }
     if let Some(width) = width {
         let visible: Vec<_> = rows.iter().filter(|r| r.visible()).collect();
         let columns = if width < 560.0 {

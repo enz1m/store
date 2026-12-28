@@ -528,3 +528,4 @@ app-access-choose = Desative o que o aplicativo não deve usar.
 app-access-next-launch = As alterações serão aplicadas ao abrir o aplicativo novamente.
 app-access-startup = Opção de inicialização
 app-access-fonts = Configurações de fontes
+app-declared-permissions-only = Somente permissões declaradas

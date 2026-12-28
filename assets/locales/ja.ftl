@@ -530,3 +530,4 @@ app-access-choose = アプリに使用させたくない項目をオフにして
 app-access-next-launch = 変更は次回アプリを開いたときに反映されます。
 app-access-startup = 起動オプション
 app-access-fonts = フォント設定
+app-declared-permissions-only = 宣言された権限のみ

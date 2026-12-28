@@ -288,6 +288,7 @@ const MESSAGES: &[(&str, &str)] = &[
     ("No release notes available.", "app-no-release-notes-available-9cfddc"),
     ("No repositories configured", "app-no-repositories-configured-1b3c7a"),
     ("No results for “{}”", "app-no-results-for-59be86"),
+    ("Declared permissions only", "app-declared-permissions-only"),
     ("No sandbox exceptions declared", "app-no-sandbox-exceptions-declared-0ecb35"),
     ("No screenshots", "app-no-screenshots-7fb420"),
     ("No space left on device", "app-no-space-left-on-device-2ec76a"),

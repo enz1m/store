@@ -528,3 +528,4 @@ app-access-choose = Stäng av det som appen inte ska använda.
 app-access-next-launch = Ändringarna börjar gälla nästa gång appen öppnas.
 app-access-startup = Startalternativ
 app-access-fonts = Typsnittsinställningar
+app-declared-permissions-only = Endast deklarerade behörigheter

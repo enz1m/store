@@ -530,3 +530,4 @@ app-access-choose = অ্যাপ যা ব্যবহার করবে �
 app-access-next-launch = পরের বার অ্যাপ খুললে পরিবর্তন কার্যকর হবে।
 app-access-startup = চালুর সেটিং
 app-access-fonts = ফন্ট সেটিংস
+app-declared-permissions-only = শুধু ঘোষিত অনুমতি

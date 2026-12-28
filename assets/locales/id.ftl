@@ -530,3 +530,4 @@ app-access-choose = Matikan yang tidak boleh digunakan aplikasi.
 app-access-next-launch = Perubahan berlaku saat aplikasi dibuka kembali.
 app-access-startup = Opsi mulai
 app-access-fonts = Pengaturan fon
+app-declared-permissions-only = Hanya izin yang dinyatakan

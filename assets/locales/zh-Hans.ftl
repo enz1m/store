@@ -530,3 +530,4 @@ app-access-choose = 关闭不想让应用使用的权限。
 app-access-next-launch = 下次打开应用时更改将生效。
 app-access-startup = 启动选项
 app-access-fonts = 字体设置
+app-declared-permissions-only = 仅显示声明的权限
