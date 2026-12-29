@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.35 — 2026-12-29
+
+- Store shows when it is checking for updates and what it found.
+
 ## 0.1.34 — 2026-12-28
 
 - Update all now tells you which apps gained permissions. Open the notification to review them in Settings.

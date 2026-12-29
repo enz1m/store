@@ -31,6 +31,9 @@
   <icon type="stock">dev.enzim.Store</icon>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.35" date="2026-12-29">
+      <description><p>Store shows when it is checking for updates and what it found.</p></description>
+    </release>
     <release version="0.1.34" date="2026-12-28">
       <description><p>Update all now tells you which apps gained permissions. Open the notification to review them in Settings. Background updates that need new access wait for you to review them in Store.</p></description>
     </release>
