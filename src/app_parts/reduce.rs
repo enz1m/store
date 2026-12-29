@@ -545,6 +545,7 @@ impl Store {
     pub(crate) fn start_update_check(&mut self) -> Task<Message> {
         let Some(request) = self.allocate_owned_read_request() else {
             self.last_error = Some("The update read identity was exhausted.".to_owned());
+            self.finish_refresh(services::UpdateBadge::Incomplete { known: 0 });
             return Task::none();
         };
         self.updates_generation = self.updates_generation.wrapping_add(1);

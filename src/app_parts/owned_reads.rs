@@ -144,6 +144,7 @@ impl Store {
         let Some(request) = self.allocate_owned_read_request() else {
             self.loading_installed = false;
             self.last_error = Some("The installed-app read identity was exhausted.".to_owned());
+            self.finish_refresh(services::UpdateBadge::Incomplete { known: 0 });
             return Task::none();
         };
         self.installed_read_request = request;

@@ -162,6 +162,10 @@ impl Store {
     }
 
     pub(crate) fn batch3_refresh_requested(&mut self) -> Task<Message> {
+        if self.checking_updates {
+            return Task::none();
+        }
+        self.checking_updates = true;
         self.discover_order.clear();
         self.loading_installed = true;
         self.loading_catalog = true;
@@ -280,7 +284,10 @@ impl Store {
                         self.pump_deferred_owned_read(),
                     ]);
                 }
-                Err(error) => self.last_error = Some(error),
+                Err(error) => {
+                    self.last_error = Some(error);
+                    self.finish_refresh(services::UpdateBadge::Incomplete { known: 0 });
+                }
             }
         }
         self.pump_deferred_owned_read()
@@ -298,6 +305,9 @@ impl Store {
         }
         self.loading_installed = false;
         self.last_error = Some(read_terminal_text("Installed-app read", terminal));
+        if terminal != flatpak::ReadTaskError::Busy {
+            self.finish_refresh(services::UpdateBadge::Incomplete { known: 0 });
+        }
         if terminal == flatpak::ReadTaskError::Busy {
             self.retain_deferred_owned_read(intent);
             Task::none()
@@ -324,7 +334,7 @@ impl Store {
     /// known: filtering against an empty, unloaded list would drop every
     /// update and report "up to date".
     pub(crate) fn accept_update_scan(&mut self, generation: u64, scan: Box<services::UpdateScan>) {
-        if !self.installed_known {
+        if !self.installed_known || (self.checking_updates && self.loading_installed) {
             self.pending_update_scan = Some((generation, scan));
             return;
         }
@@ -341,6 +351,38 @@ impl Store {
         // Incomplete scans must retain the timestamp of the last complete check.
         self.update_discovery =
             services::UpdateDiscovery::from_scan(scan, generation, now, &self.update_discovery);
+        self.finish_refresh(self.update_discovery.badge());
+    }
+
+    pub(crate) fn finish_refresh(&mut self, badge: services::UpdateBadge) {
+        use enzui_widgets::{toast::ToastTone, toast_host::ToastSpec};
+        use services::UpdateBadge;
+        if !std::mem::take(&mut self.checking_updates) {
+            return;
+        }
+        let (message, tone) = match badge {
+            UpdateBadge::UpToDate => (
+                crate::i18n::label("Up to date").to_owned(),
+                ToastTone::Success,
+            ),
+            UpdateBadge::Behind(1) => (
+                crate::i18n::label("Update available").to_owned(),
+                ToastTone::Success,
+            ),
+            UpdateBadge::Behind(count) => (
+                crate::i18n::format(
+                    crate::i18n::localizer(),
+                    "{update_count} updates available",
+                    &[("update_count", &count)],
+                ),
+                ToastTone::Success,
+            ),
+            _ => (
+                crate::i18n::label("Update check incomplete").to_owned(),
+                ToastTone::Warning,
+            ),
+        };
+        self.toasts.push(ToastSpec::new(message).tone(tone));
     }
 
     fn apply_pending_update_scan(&mut self) {
@@ -386,6 +428,9 @@ impl Store {
         let now = self.activity_now_ms();
         self.update_discovery =
             services::UpdateDiscovery::from_scan(scan, generation, now, &self.update_discovery);
+        if terminal != flatpak::ReadTaskError::Busy {
+            self.finish_refresh(self.update_discovery.badge());
+        }
         if terminal == flatpak::ReadTaskError::Busy {
             self.retain_deferred_owned_read(intent);
             Task::none()

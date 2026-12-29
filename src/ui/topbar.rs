@@ -237,7 +237,7 @@ fn icon_action<'a>(
     label: String,
     message: Message,
     enabled: bool,
-    active: bool,
+    busy: bool,
 ) -> ActionItem<'a, Message> {
     ActionItem::with_inline(
         Descriptor::new(id),
@@ -250,7 +250,7 @@ fn icon_action<'a>(
                 .aria_label(action.label())
                 .tooltip("")
                 .enabled(action.is_enabled())
-                .active(active)
+                .busy(busy)
                 .id(iced::advanced::widget::Id::new(id))
                 .into()
         },
@@ -394,10 +394,15 @@ pub(crate) fn titlebar(store: &crate::Store, width: f32) -> Element<'_, Message>
     let mut actions = vec![icon_action(
         "store-refresh",
         "refresh-cw",
-        crate::i18n::label("Refresh").to_owned(),
+        if store.checking_updates {
+            crate::i18n::label("Checking for updates…")
+        } else {
+            crate::i18n::label("Refresh")
+        }
+        .to_owned(),
         Message::RefreshRequested,
-        !store.is_busy(),
-        false,
+        !store.is_busy() && !store.checking_updates,
+        store.checking_updates,
     )];
     let mut bar = enz_title_bar().tone(enzui_widgets::surface::SurfaceTone::Transparent);
     if crate::ui::shell::shows_back(store) {

@@ -90,6 +90,7 @@ pub(crate) struct Store {
     /// The installed list has loaded at least once; until then an update scan
     /// cannot be filtered to installed apps without falsely claiming "up to date".
     pub(crate) installed_known: bool,
+    pub(crate) checking_updates: bool,
     /// An update scan that arrived before the installed list, applied when it lands.
     pub(crate) pending_update_scan: Option<(u64, Box<services::UpdateScan>)>,
     pub(crate) installed_read_request: u64,

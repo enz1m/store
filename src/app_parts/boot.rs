@@ -173,6 +173,7 @@ impl Store {
             installed: Vec::new(),
             installed_known: false,
             pending_update_scan: None,
+            checking_updates: false,
             installed_read_request: 0,
             update_discovery: services::UpdateDiscovery::Loading,
             updates_generation: 0,
