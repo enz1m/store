@@ -622,7 +622,7 @@ fn featured_panel<'a>(
     let mut details = column![lead, name].spacing(SpaceToken::Sm.px());
     if !entry.summary.is_empty() {
         details = details.push(
-            enz_text(entry.summary.clone())
+            enz_text(discover_summary(entry))
                 .size(TextSize::Body)
                 .color_resolved(move |t| banner_ink(t, brand, 0.8)),
         );
@@ -742,6 +742,14 @@ fn featured_carousel<'a>(
 // A compact app row for the Discover sections — reuses the search result row,
 // which is the port's `CompactAppRow` (`components.slint:277`) equivalent
 // (icon + name + one-line summary + trailing action).
+pub(super) fn discover_summary(entry: &crate::services::AppEntry) -> String {
+    match (entry.from_enzimos, entry.id.as_str()) {
+        (true, "dev.enzim.Maps") => crate::i18n::text("Find places and get directions"),
+        (true, "dev.enzim.Messages") => crate::i18n::text("Send and receive messages"),
+        _ => entry.summary.clone(),
+    }
+}
+
 fn discover_row<'a>(
     entry: &crate::services::AppEntry,
     density: RowDensity,

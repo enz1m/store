@@ -403,6 +403,8 @@ const MESSAGES: &[(&str, &str)] = &[
     ("Screenshots", "app-screenshots-067348"),
     ("Screenshots unavailable", "app-screenshots-unavailable-15d42e"),
     ("Search", "app-search-49c266"),
+    ("Find places and get directions", "discover-maps"),
+    ("Send and receive messages", "discover-messages"),
     ("Search apps", "app-search-flathub-cd5065"),
     ("Search apps and descriptions…", "app-search-apps-and-descriptions-88dd6d"),
     ("Search apps by name, description or keyword.", "app-search-flathub-by-name-description-or-keyword-d95060"),

@@ -162,7 +162,14 @@ pub(crate) fn result_row_with_operation<'a>(
     id_prefix: Option<String>,
     repositories: crate::services::RepositoryAnswer<'_>,
 ) -> Element<'a, Message> {
-    catalogue_row(entry, density, operation, id_prefix, repositories)
+    catalogue_row(
+        entry,
+        entry.summary.clone(),
+        density,
+        operation,
+        id_prefix,
+        repositories,
+    )
 }
 
 pub(crate) fn discover_result_row<'a>(
@@ -172,11 +179,19 @@ pub(crate) fn discover_result_row<'a>(
     id_prefix: Option<String>,
     repositories: crate::services::RepositoryAnswer<'_>,
 ) -> Element<'a, Message> {
-    catalogue_row(entry, density, operation, id_prefix, repositories)
+    catalogue_row(
+        entry,
+        super::discover::discover_summary(entry),
+        density,
+        operation,
+        id_prefix,
+        repositories,
+    )
 }
 
 fn catalogue_row<'a>(
     entry: &AppEntry,
+    summary: String,
     density: RowDensity,
     operation: Option<&OperationState>,
     id_prefix: Option<String>,
@@ -190,7 +205,7 @@ fn catalogue_row<'a>(
     };
     // Installation state belongs only to the trailing slot.
     let subtitle: Element<Message> = chrome::AppRowSubtitle::<Message>::new(entry.id.clone())
-        .summary(entry.summary.clone())
+        .summary(summary)
         .stack(density.shows_installs() || entry.from_enzimos)
         .app_badges(entry)
         .push_chip_if(!installs.is_empty(), || {

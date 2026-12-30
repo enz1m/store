@@ -534,3 +534,6 @@ app-access-fonts = Font settings
 app-declared-permissions-only = Declared permissions only
 app-update-access = New permissions are on. You can turn them off below.
 app-find-network-devices = Find devices on your network
+
+discover-maps = Find places and get directions
+discover-messages = Send and receive messages
