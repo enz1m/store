@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.36 — 2026-12-30
+
+- Screenshots in featured banners have a window shadow. The first window uses your chosen light or dark colors immediately. The app also redraws more reliably with software rendering.
+
 ## 0.1.35 — 2026-12-29
 
 - Store shows when it is checking for updates and what it found.

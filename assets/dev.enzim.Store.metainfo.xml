@@ -31,6 +31,9 @@
   <icon type="stock">dev.enzim.Store</icon>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.36" date="2026-12-30">
+      <description><p>Screenshots in featured banners have a window shadow. The first window uses your chosen light or dark colors immediately. The app also redraws more reliably with software rendering.</p></description>
+    </release>
     <release version="0.1.35" date="2026-12-29">
       <description><p>Store shows when it is checking for updates and what it found.</p></description>
     </release>
