@@ -36,6 +36,8 @@ use enzui_widgets::responsive_grid::{CellFn, ColumnRamp, enz_responsive_grid};
 use enzui_widgets::scroll_column::enz_scroll_column;
 use enzui_widgets::status_page::enz_status_page;
 use enzui_widgets::surface::enz_surface;
+use iced::advanced::widget::{Tree, Widget};
+use iced::advanced::{Layout, layout, renderer};
 use iced::widget::{Space, column, container, row};
 use iced::{Alignment, Element, Length};
 
@@ -263,7 +265,7 @@ fn featured_screenshot<'a>(
                 let shown_h = slot_w * image_h as f32 / image_w as f32;
                 let visible_h = shown_h.min(slot_h);
                 let crop_h = ((visible_h / shown_h) * image_h as f32).round().max(1.0) as u32;
-                let shot: Element<'a, Message> = iced::widget::image(handle.clone())
+                let shot = iced::widget::image(handle.clone())
                     .crop(iced::Rectangle {
                         x: 0,
                         y: 0,
@@ -274,9 +276,11 @@ fn featured_screenshot<'a>(
                     .filter_method(iced::widget::image::FilterMethod::Linear)
                     .border_radius(top_rounded)
                     .width(Length::Fill)
-                    .height(Length::Fixed(visible_h.floor()))
-                    .into();
-                let slot: Element<'a, Message> = container(shot)
+                    .height(Length::Fill);
+                let framed = iced::widget::stack![ShotEdge::Shadow, shot, ShotEdge::Highlight]
+                    .width(Length::Fill)
+                    .height(Length::Fixed(visible_h.floor()));
+                let slot: Element<'a, Message> = container(framed)
                     .width(Length::Fill)
                     .height(Length::Fill)
                     .align_y(iced::alignment::Vertical::Bottom)
@@ -313,6 +317,98 @@ fn featured_screenshot<'a>(
                 })
                 .into()
         }
+    }
+}
+
+// The theme's window shadow and edge lines around a banner screenshot.
+#[derive(Clone, Copy)]
+enum ShotEdge {
+    // The soft shadow and the dark line just outside the edge.
+    Shadow,
+    // The light line just inside the edge in dark mode.
+    Highlight,
+}
+
+impl<Message, Renderer> Widget<Message, iced::Theme, Renderer> for ShotEdge
+where
+    Renderer: iced::advanced::Renderer,
+{
+    fn size(&self) -> iced::Size<Length> {
+        iced::Size::new(Length::Fill, Length::Fill)
+    }
+
+    fn frame_interest(&self, _tree: &Tree) -> bool {
+        false
+    }
+
+    fn layout(&mut self, tree: &mut Tree, _renderer: &Renderer, limits: &layout::Limits) {
+        tree.size = layout::atomic(limits, Length::Fill, Length::Fill);
+    }
+
+    fn draw(
+        &self,
+        _tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &iced::Theme,
+        _style: &renderer::Style,
+        layout: Layout,
+        _cursor: iced::mouse::Cursor,
+        _viewport: &iced::Rectangle,
+    ) {
+        let shadow = enzui_theme::text_defaults::window_shadow().normalized();
+        // The banner clips what reaches past its bottom edge, so the window
+        // seems to continue below and no line closes it there.
+        let bounds = layout.bounds();
+        let window = iced::Rectangle {
+            height: bounds.height + shadow.size.max(FEATURED_SHOT_RADIUS),
+            ..bounds
+        };
+        let line = |color, alpha, spread: f32| renderer::Quad {
+            bounds: window.expand(spread),
+            border: iced::Border {
+                color: iced::Color { a: alpha, ..color },
+                width: 1.0,
+                radius: (FEATURED_SHOT_RADIUS + spread).into(),
+            },
+            ..renderer::Quad::default()
+        };
+        match self {
+            Self::Shadow => {
+                for layer in shadow.layers(true) {
+                    let quad = if layer.blur > 0.0 {
+                        renderer::Quad {
+                            bounds: window.expand(layer.spread),
+                            border: iced::border::rounded(FEATURED_SHOT_RADIUS + layer.spread),
+                            shadow: iced::Shadow {
+                                color: iced::Color {
+                                    a: layer.alpha,
+                                    ..iced::Color::BLACK
+                                },
+                                offset: iced::Vector::new(0.0, layer.offset_y),
+                                blur_radius: layer.blur,
+                            },
+                            ..renderer::Quad::default()
+                        }
+                    } else {
+                        line(iced::Color::BLACK, layer.alpha, layer.spread)
+                    };
+                    renderer.fill_quad(quad, iced::Color::TRANSPARENT);
+                }
+            }
+            Self::Highlight if crate::theme::palette(theme).is_dark() => {
+                renderer.fill_quad(
+                    line(iced::Color::WHITE, shadow.highlight, 0.0),
+                    iced::Color::TRANSPARENT,
+                );
+            }
+            Self::Highlight => {}
+        }
+    }
+}
+
+impl<'a, Message: 'a> From<ShotEdge> for Element<'a, Message> {
+    fn from(edge: ShotEdge) -> Self {
+        Self::new(edge)
     }
 }
 
