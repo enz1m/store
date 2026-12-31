@@ -141,10 +141,10 @@ impl Store {
             return Task::none();
         }
         self.pending_update_reviews = pending.into();
-        self.start_next_update_review()
+        self.start_next_review()
     }
 
-    pub(crate) fn start_next_update_review(&mut self) -> Task<Message> {
+    pub(crate) fn start_next_review(&mut self) -> Task<Message> {
         if self.install_consent.is_some()
             || self
                 .operations
@@ -158,10 +158,33 @@ impl Store {
             if let Some(review) = self.install_consent.as_mut().filter(|r| r.app_id == id) {
                 review.batch = true;
             }
-            task
-        } else {
-            Task::none()
+            return task;
         }
+        self.start_next_install_retry()
+    }
+
+    /// Each install is asked about, so it waits for the dialog before it, and
+    /// its failure stays until its own turn comes.
+    pub(crate) fn start_next_install_retry(&mut self) -> Task<Message> {
+        while self.install_consent.is_none()
+            && !self.a_modal_is_open()
+            && self.operation_cancels.len() < crate::OPERATION_CONCURRENCY_LIMIT
+            && let Some((id, attempt)) = self.pending_install_retries.pop_front()
+        {
+            let Some(at) = self
+                .operations
+                .iter()
+                .position(|op| op.app_id == id && op.attempt == attempt && self.can_retry(op))
+            else {
+                continue;
+            };
+            let name = self.operations.remove(at).name;
+            let task = self.start_operation(id, name, OpKind::Install);
+            if self.install_consent.is_some() {
+                return task;
+            }
+        }
+        Task::none()
     }
 
     pub(crate) fn batch4_uninstall_confirm_requested(

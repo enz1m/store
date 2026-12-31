@@ -93,9 +93,6 @@ pub(crate) enum ChipTone {
     Muted,
     Success,
     Warning,
-    /// An operation that ended in an error. Distinct from `Warning`, which
-    /// marks a partial or recoverable state.
-    Danger,
     Accent,
 }
 
@@ -106,7 +103,6 @@ impl ChipTone {
             ChipTone::Muted => IconLabelTone::Muted,
             ChipTone::Success => IconLabelTone::Success,
             ChipTone::Warning => IconLabelTone::Warning,
-            ChipTone::Danger => IconLabelTone::Danger,
             ChipTone::Accent => IconLabelTone::Accent,
         }
     }
@@ -580,48 +576,34 @@ pub(crate) fn cancel_icon<'a>(
 /// Localized title for an operation failure alert or toast.
 pub(crate) fn operation_failed_title(kind: crate::model::OpKind, name: &str) -> String {
     let template = match kind {
-        crate::model::OpKind::Install => "Couldn’t install {name}",
-        crate::model::OpKind::Update => "Couldn’t update {name}",
-        crate::model::OpKind::Uninstall => "Couldn’t remove {name}",
+        crate::model::OpKind::Install => "{name} not installed",
+        crate::model::OpKind::Update => "{name} not updated",
+        crate::model::OpKind::Uninstall => "{name} not removed",
     };
     crate::i18n::format(crate::i18n::localizer(), template, &[("name", &name)])
 }
 
+/// One title for several apps that failed at the same.
+pub(crate) fn operations_failed_title(kind: crate::model::OpKind, count: usize) -> String {
+    let key = match kind {
+        crate::model::OpKind::Install => "app-several-not-installed",
+        crate::model::OpKind::Update => "app-several-not-updated",
+        crate::model::OpKind::Uninstall => "app-several-not-removed",
+    };
+    crate::i18n::count(key, count)
+}
+
 /// What an action slot shows while the reducer owns an operation for that app.
 ///
-/// Running renders [`progress_action`], failure renders an alert carrying the
-/// reason, and completion renders a past-tense status. Removal completion uses
-/// a neutral trash mark while install and update completion use success checks.
-/// `labelled` may hide completion text in compact app rows; failures stay named.
+/// Running renders [`progress_action`] and completion renders a past-tense
+/// status. Removal completion uses a neutral trash mark while install and update
+/// completion use success checks. `labelled` may hide completion text in compact
+/// app rows. A failure has its own notice and row.
 pub(crate) fn operation_slot<'a, Message: 'a>(
     op: &crate::model::OperationState,
     width: Length,
     labelled: bool,
 ) -> Element<'a, Message> {
-    if let Some(error) = &op.error {
-        use enzui_core::semantics::{Role, Semantics};
-
-        // An icon-only failure is unreadable, so this branch ignores
-        // `labelled`. The tooltip is the pointer reading of the reason; the
-        // node below is every other reading, since `enz_tooltip` publishes no
-        // semantics of its own.
-        let chip = enzui_widgets::tooltip::enz_tooltip(
-            icon_chip(
-                "circle-alert",
-                crate::i18n::label("Failed"),
-                ChipTone::Danger,
-            ),
-            error.clone(),
-            iced::widget::tooltip::Position::Top,
-        );
-        return enzui_widgets::semantics_container::SemanticsContainer::leaf(
-            chip,
-            Semantics::new(Role::Alert)
-                .label(operation_failed_title(op.kind, &op.name))
-                .description(error.clone()),
-        )
-        .into();
-    }
     if op.finished {
         if op.cancel == crate::model::CancelState::Cancelled {
             let label = if labelled {

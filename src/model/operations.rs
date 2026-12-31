@@ -123,14 +123,6 @@ impl OperationId {
 }
 
 impl OperationState {
-    pub(crate) fn starting(
-        app_id: impl Into<String>,
-        name: impl Into<String>,
-        kind: OpKind,
-    ) -> Self {
-        Self::attempt(app_id, name, kind, 0)
-    }
-
     /// A starting row with an explicit attempt generation.
     pub(crate) fn attempt(
         app_id: impl Into<String>,

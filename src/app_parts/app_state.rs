@@ -14,6 +14,8 @@ pub(crate) struct Store {
     pub(crate) instance: enzui_widgets::single_instance::SingleInstance,
     pub(crate) review_link: Option<String>,
     pub(crate) pending_update_reviews: std::collections::VecDeque<(String, String)>,
+    /// App and attempt of failed installs to review again, one after the other.
+    pub(crate) pending_install_retries: std::collections::VecDeque<(String, u64)>,
     pub(crate) install_consent: Option<crate::install_consent::Consent>,
     pub(crate) install_review_generation: u64,
     pub(crate) confirmed_install: Option<services::install_review::ReviewedInstall>,
@@ -283,7 +285,7 @@ pub(crate) struct Store {
     // Errors stay until dismissed.
     pub(crate) toasts: enzui_widgets::toast_host::ToastHost,
     pub(crate) toast_expiry: enzui_widgets::toast_host::ToastExpirySchedule,
-    pub(crate) toasted_failures: Vec<(String, u64, String, enzui_widgets::toast_host::ToastId)>,
+    pub(crate) failure_notices: Vec<crate::operations::FailureNotice>,
     pub(crate) close_recovery_toast: Option<(&'static str, enzui_widgets::toast_host::ToastId)>,
     // The "Store is still open" text whose notice the user dismissed; a new
     // close failure shows again.

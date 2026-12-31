@@ -15,38 +15,76 @@ pub(crate) type ProgressSink<'a> = &'a mut dyn FnMut(ProgressUpdate);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Failure {
     pub message: String,
-    /// The next change would fail too: a full disk or no network.
+    /// The next change would fail too: a full disk or no connection at all.
     pub fails_others: bool,
 }
 
+pub(crate) const NO_CONNECTION: &str = "There is no internet connection.";
+pub(crate) const UNREACHABLE: &str = "The server could not be reached. Try again later.";
+pub(crate) const OUT_OF_SPACE: &str = "There is not enough free disk space.";
+pub(crate) const NOT_ALLOWED_HERE: &str = "This needs to be done from the desktop.";
+pub(crate) const UNKNOWN_REASON: &str =
+    "The reason is not known. The system journal has the details.";
+
+/// Why a server gives no answer: without a default route nothing can.
+pub(crate) fn unreachable() -> &'static str {
+    let route = |path: &str, columns: &[(usize, &str)]| {
+        std::fs::read_to_string(path).map_or(true, |table| {
+            table.lines().any(|line| {
+                let fields: Vec<&str> = line.split_whitespace().collect();
+                columns
+                    .iter()
+                    .all(|(at, value)| fields.get(*at) == Some(value))
+                    && fields.last() != Some(&"lo")
+            })
+        })
+    };
+    let none = "00000000000000000000000000000000";
+    if route("/proc/net/route", &[(1, "00000000"), (7, "00000000")])
+        || route("/proc/net/ipv6_route", &[(0, none), (1, "00")])
+    {
+        UNREACHABLE
+    } else {
+        NO_CONNECTION
+    }
+}
+
 impl Failure {
-    /// The `flatpak` command only gives its own words.
-    pub(crate) fn from_flatpak(message: String) -> Self {
+    /// The `flatpak` command only gives its own words. They go to the journal;
+    /// a sentence of ours stays.
+    pub(crate) fn from_flatpak(message: &str) -> Self {
+        if crate::i18n::source_key(message).is_some() {
+            return message.into();
+        }
+        eprintln!("Store: {message}");
         let words = message.to_lowercase();
-        let fails_others = [
-            "no space left",
-            "not enough disk space",
-            "min-free-space",
+        let has = |parts: &[&str]| parts.iter().any(|part| words.contains(part));
+        if has(&["no space left", "not enough disk space", "min-free-space"]) {
+            OUT_OF_SPACE
+        } else if has(&[
             "could not resolve",
             "couldn't resolve",
             "could not connect",
             "couldn't connect",
             "network is unreachable",
-        ]
-        .iter()
-        .any(|reason| words.contains(reason));
-        Self {
-            message,
-            fails_others,
+        ]) {
+            unreachable()
+        } else if has(&["not allowed for user"]) {
+            NOT_ALLOWED_HERE
+        } else if has(&["gpg", "signature"]) {
+            "The signature was not accepted."
+        } else {
+            UNKNOWN_REASON
         }
+        .into()
     }
 }
 
 impl From<String> for Failure {
     fn from(message: String) -> Self {
         Self {
+            fails_others: [NO_CONNECTION, OUT_OF_SPACE].contains(&message.as_str()),
             message,
-            fails_others: false,
         }
     }
 }

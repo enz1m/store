@@ -387,22 +387,7 @@ app-downloads-installs-f719be = { $downloads ->
     }
 app-count-k-installs-bc7a90 = { NUMBER($count, minimumFractionDigits: 0, maximumFractionDigits: 1) } tys. instalacji
 app-count-m-installs-010070 = { NUMBER($count, minimumFractionDigits: 0, maximumFractionDigits: 1) } mln instalacji
-app-the-app-needs-a-runtime-that-no-configured-repository-provides-i-43baff = Żadne ze skonfigurowanych repozytoriów nie udostępnia środowiska uruchomieniowego wymaganego przez aplikację. Nie rozpoczęto instalacji.
-app-the-repository-no-longer-offers-this-app-installation-has-not-st-7a58df = Repozytorium już nie udostępnia tej aplikacji. Nie rozpoczęto instalacji.
-app-the-repository-is-no-longer-configured-installation-has-not-star-3c69a9 = Usunięto konfigurację repozytorium. Nie rozpoczęto instalacji.
-app-the-repository-could-not-be-reached-check-the-connection-and-try-1bda97 = Nie udało się połączyć z repozytorium. Sprawdź połączenie i spróbuj ponownie.
-app-the-repository-s-signature-could-not-be-verified-installation-ha-87a5cd = Nie udało się zweryfikować podpisu repozytorium. Nie rozpoczęto instalacji.
-app-this-app-needs-a-newer-version-of-flatpak-installation-has-not-s-358125 = Aplikacja wymaga nowszej wersji Flatpak. Nie rozpoczęto instalacji.
-app-the-repository-returned-invalid-app-data-installation-has-not-st-e04958 = Repozytorium zwróciło nieprawidłowe dane aplikacji. Nie rozpoczęto instalacji.
-app-there-is-not-enough-disk-space-for-this-app-installation-has-not-1a9f22 = Na dysku brakuje miejsca na tę aplikację. Nie rozpoczęto instalacji.
-app-the-repository-refused-access-to-this-app-installation-has-not-s-8c113d = Repozytorium odmówiło dostępu do tej aplikacji. Nie rozpoczęto instalacji.
-app-the-permission-review-took-too-long-check-the-repository-and-try-54016b = Sprawdzanie uprawnień trwało za długo. Sprawdź repozytorium i spróbuj ponownie.
-app-the-repository-did-not-resolve-this-app-installation-has-not-sta-75c577 = Repozytorium nie znalazło tej aplikacji. Nie rozpoczęto instalacji.
-app-the-app-s-installed-source-changed-review-it-again-1ec17a = Źródło zainstalowanej aplikacji zmieniło się. Sprawdź je ponownie.
 app-the-app-is-no-longer-installed-9b92fa = Aplikacja nie jest już zainstalowana.
-app-the-app-or-its-permissions-changed-during-review-review-it-again-3ae872 = Podczas sprawdzania zmieniła się aplikacja lub jej uprawnienia. Sprawdź ją ponownie.
-app-flatpak-could-not-prepare-this-installation-installation-has-not-ba2d8d = Flatpak nie mógł przygotować instalacji. Nie rozpoczęto jej.
-app-permission-review-failed-check-the-repository-and-try-again-inst-d5f057 = Nie udało się zweryfikować instalacji podczas sprawdzania uprawnień. Sprawdź repozytorium i spróbuj ponownie.
 app-permission-service-could-not-start-ce9a7b = Nie udało się uruchomić usługi sprawdzania uprawnień
 app-permission-service-was-interrupted-or-did-not-respond-214985 = Usługa sprawdzania uprawnień została przerwana lub nie odpowiedziała
 app-invalid-permission-service-response-431db4 = Nieprawidłowa odpowiedź usługi sprawdzania uprawnień
@@ -550,3 +535,30 @@ app-access-fonts = Ustawienia czcionek
 app-declared-permissions-only = Tylko zadeklarowane uprawnienia
 app-update-access = Nowe uprawnienia są włączone. Możesz je wyłączyć poniżej.
 app-find-network-devices = Znajdowanie urządzeń w sieci
+app-reason-no-connection = Brak połączenia z internetem.
+app-reason-unreachable = Nie można połączyć się z serwerem. Spróbuj ponownie później.
+app-reason-no-space = Za mało wolnego miejsca na dysku.
+app-reason-not-allowed-here = Trzeba to zrobić z pulpitu.
+app-reason-unknown = Przyczyna jest nieznana. Szczegóły są w dzienniku systemowym.
+app-reason-needs-missing = Coś, czego potrzebuje ta aplikacja, jest niedostępne.
+app-reason-not-offered = Ta aplikacja nie jest już oferowana.
+app-reason-signature = Podpis nie został zaakceptowany.
+app-reason-newer-system = Ta aplikacja wymaga nowszej wersji systemu.
+app-reason-bad-data = Serwer wysłał dane, których nie można odczytać.
+app-reason-refused = Serwer odmówił dostępu.
+app-reason-timed-out = Trwało to zbyt długo. Spróbuj ponownie.
+app-reason-changed = Aplikacja zmieniła się w międzyczasie. Spróbuj ponownie.
+app-retry-all = Ponów wszystko
+app-list-shows-reasons = Lista pokazuje przyczynę dla każdej aplikacji.
+app-several-not-installed = { $count ->
+    [few] { $count } aplikacje nie zostały zainstalowane
+   *[other] { $count } aplikacji nie zostało zainstalowanych
+}
+app-several-not-updated = { $count ->
+    [few] { $count } aplikacje nie zostały zaktualizowane
+   *[other] { $count } aplikacji nie zostało zaktualizowanych
+}
+app-several-not-removed = { $count ->
+    [few] { $count } aplikacje nie zostały usunięte
+   *[other] { $count } aplikacji nie zostało usuniętych
+}

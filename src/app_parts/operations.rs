@@ -4,6 +4,17 @@ use super::*;
 
 use iced::Task;
 
+/// The one notice about all apps that failed at the same.
+#[derive(Clone, Debug)]
+pub(crate) struct FailureNotice {
+    pub(crate) kind: OpKind,
+    /// App and attempt of each failure it tells of.
+    pub(crate) apps: Vec<(String, u64)>,
+    pub(crate) title: String,
+    pub(crate) reason: String,
+    pub(crate) id: enzui_widgets::toast_host::ToastId,
+}
+
 impl Store {
     pub(crate) fn apply_screenshot_result(&mut self, result: services::ScreenshotFetchResult) {
         match result {
@@ -102,57 +113,108 @@ impl Store {
         self.sync_activity_schedule();
     }
 
-    // Raises each newly failed operation, and the close-recovery failure, as a
-    // sticky error toast. The operation list keeps its "Failed" chip; a
-    // recovery failure that clears withdraws its toast.
+    // Raises one sticky error toast for all apps that failed at the same, and
+    // one for the close-recovery failure. A failure that was retried or cleared
+    // from the list leaves its toast.
     pub(crate) fn reconcile_failure_toasts(&mut self) {
         use enzui_widgets::toast::ToastTone;
         use enzui_widgets::toast_host::ToastSpec;
-        // A failure the user cleared from the list ("Dismiss failed") takes
-        // its toast with it.
-        let operations = &self.operations;
-        let toasts = &mut self.toasts;
-        self.toasted_failures
-            .retain(|(app_id, attempt, error, id)| {
-                let live = operations.iter().any(|op| {
-                    &op.app_id == app_id
-                        && op.attempt == *attempt
-                        && op.error.as_ref() == Some(error)
-                });
-                if !live {
-                    toasts.dismiss(*id);
-                }
-                live
-            });
-        for op in &self.operations {
-            let Some(error) = &op.error else { continue };
-            if self
-                .toasted_failures
+        for kind in [OpKind::Install, OpKind::Update, OpKind::Uninstall] {
+            let failed: Vec<&OperationState> = self
+                .operations
                 .iter()
-                .any(|(app_id, attempt, seen, _)| {
-                    app_id == &op.app_id && *attempt == op.attempt && seen == error
-                })
-            {
+                .filter(|op| op.kind == kind && op.error.is_some())
+                .collect();
+            let apps: Vec<(String, u64)> = failed
+                .iter()
+                .map(|op| (op.app_id.clone(), op.attempt))
+                .collect();
+            let shown = self
+                .failure_notices
+                .iter()
+                .position(|notice| notice.kind == kind);
+            if shown.map_or(apps.is_empty(), |at| self.failure_notices[at].apps == apps) {
                 continue;
             }
-            let (title, body) = crate::ui::chrome::failure_copy(
-                crate::ui::chrome::operation_failed_title(op.kind, &op.name),
-                Some(error.clone()),
-            );
-            let mut spec = ToastSpec::new(title)
-                .tone(ToastTone::Error)
-                .coalesce_key(format!("store-operation-failure:{}", op.app_id));
-            if let Some(body) = body {
-                spec = spec.description(body);
+            // More of them can fail as long as the round runs.
+            let running = self
+                .operations
+                .iter()
+                .any(|op| op.kind == kind && !op.finished)
+                || match kind {
+                    OpKind::Update => {
+                        self.install_consent.is_some() || !self.pending_update_reviews.is_empty()
+                    }
+                    OpKind::Install => {
+                        self.install_consent.is_some() || !self.pending_install_retries.is_empty()
+                    }
+                    OpKind::Uninstall => false,
+                };
+            if running && !apps.is_empty() {
+                continue;
             }
-            if matches!(op.kind, OpKind::Install | OpKind::Update)
-                && self.action_authorization(&op.app_id, op.kind).is_allowed()
-            {
-                spec = spec.action_label(crate::i18n::label("Retry"));
+            let previous = shown.map(|at| self.failure_notices.remove(at));
+            let news = apps.iter().any(|app| {
+                !previous
+                    .as_ref()
+                    .is_some_and(|previous| previous.apps.contains(app))
+            });
+            if let Some(previous) = &previous {
+                // Fewer apps than before are no reason to bring back a closed notice.
+                if !self.toasts.ids().contains(&previous.id) && !news {
+                    if !apps.is_empty() {
+                        self.failure_notices.push(FailureNotice {
+                            apps,
+                            ..previous.clone()
+                        });
+                    }
+                    continue;
+                }
+                if apps.is_empty() {
+                    self.toasts.dismiss(previous.id);
+                    continue;
+                }
+            }
+            let reason = failed[0].error.clone().unwrap_or_default();
+            let (title, reason) = if let [op] = failed.as_slice() {
+                (
+                    crate::ui::chrome::operation_failed_title(kind, &op.name),
+                    reason,
+                )
+            } else {
+                let same = failed.iter().all(|op| op.error.as_ref() == Some(&reason));
+                (
+                    crate::ui::chrome::operations_failed_title(kind, failed.len()),
+                    if same {
+                        reason
+                    } else {
+                        "The list shows the reason for each app.".to_owned()
+                    },
+                )
+            };
+            let (title, body) = crate::ui::chrome::failure_copy(title, Some(reason));
+            let mut spec = ToastSpec::new(title.clone())
+                .tone(ToastTone::Error)
+                .coalesce_key(format!("store-operation-failure:{kind:?}"));
+            if let Some(body) = &body {
+                spec = spec.description(body.clone());
+            }
+            let label = if failed.len() > 1 {
+                "Retry all"
+            } else {
+                "Retry"
+            };
+            if failed.iter().any(|op| self.can_retry(op)) {
+                spec = spec.action_label(crate::i18n::label(label));
             }
             let id = self.toasts.push(spec);
-            self.toasted_failures
-                .push((op.app_id.clone(), op.attempt, error.clone(), id));
+            self.failure_notices.push(FailureNotice {
+                kind,
+                apps,
+                title,
+                reason: body.unwrap_or_default(),
+                id,
+            });
         }
         if self.close_recovery_toast.map(|(error, _)| error) != self.close_recovery_error {
             if let Some((_, id)) = self.close_recovery_toast.take() {
@@ -172,37 +234,90 @@ impl Store {
         }
     }
 
+    /// Whether a failed operation can run again as it was.
+    pub(crate) fn can_retry(&self, op: &OperationState) -> bool {
+        op.error.is_some()
+            && matches!(op.kind, OpKind::Install | OpKind::Update)
+            && self.action_authorization(&op.app_id, op.kind).is_allowed()
+    }
+
     pub(crate) fn retry_toasted_failure(
         &mut self,
         toast_id: enzui_widgets::toast_host::ToastId,
     ) -> Task<Message> {
-        let Some((app_id, attempt)) = self
-            .toasted_failures
+        let Some(notice) = self
+            .failure_notices
             .iter()
-            .find(|(_, _, _, id)| *id == toast_id)
-            .map(|(app_id, attempt, _, _)| (app_id.clone(), *attempt))
+            .find(|notice| notice.id == toast_id)
         else {
             return Task::none();
         };
-        let Some((name, kind)) = self
+        self.retry_failed(&notice.apps.clone())
+    }
+
+    /// Runs failed operations again, updates one after the other.
+    pub(crate) fn retry_failed(&mut self, failed: &[(String, u64)]) -> Task<Message> {
+        let again: Vec<OperationState> = self
             .operations
             .iter()
-            .find(|op| op.app_id == app_id && op.attempt == attempt && op.error.is_some())
-            .map(|op| (op.name.clone(), op.kind))
-        else {
-            return Task::none();
-        };
-        if !matches!(kind, OpKind::Install | OpKind::Update) {
-            return Task::none();
+            .filter(|op| {
+                self.can_retry(op)
+                    && failed
+                        .iter()
+                        .any(|(app_id, attempt)| *app_id == op.app_id && *attempt == op.attempt)
+            })
+            .cloned()
+            .collect();
+        for op in again {
+            if op.kind == OpKind::Install {
+                let retry = (op.app_id, op.attempt);
+                if !self.pending_install_retries.contains(&retry) {
+                    self.pending_install_retries.push_back(retry);
+                }
+                continue;
+            }
+            self.operations
+                .retain(|known| known.app_id != op.app_id || known.attempt != op.attempt);
+            if !self
+                .pending_update_reviews
+                .iter()
+                .any(|(app, _)| *app == op.app_id)
+            {
+                self.pending_update_reviews.push_back((op.app_id, op.name));
+            }
         }
-        self.operations
-            .retain(|op| !(op.app_id == app_id && op.attempt == attempt));
-        self.start_operation(app_id, name, kind)
+        self.start_next_review()
+    }
+
+    /// The updates behind one that failed for a reason they share did not
+    /// happen either.
+    fn fail_pending_updates(&mut self, reason: &str) {
+        self.pending_install_retries.clear();
+        for (id, name) in std::mem::take(&mut self.pending_update_reviews) {
+            let _ = self.refuse_operation(&id, &name, OpKind::Update, reason.to_owned());
+        }
+    }
+
+    /// Reports an update whose review failed like one that failed later.
+    pub(crate) fn update_review_failed(
+        &mut self,
+        app_id: &str,
+        name: &str,
+        error: String,
+    ) -> Task<Message> {
+        let failure = services::Failure::from_flatpak(&error);
+        let refused = self.refuse_operation(app_id, name, OpKind::Update, failure.message.clone());
+        if failure.fails_others {
+            self.fail_pending_updates(&failure.message);
+            return refused;
+        }
+        Task::batch([refused, self.start_next_review()])
     }
 
     fn abandon_pending_updates(&mut self) {
         use enzui_widgets::toast::ToastTone;
         use enzui_widgets::toast_host::ToastSpec;
+        self.pending_install_retries.clear();
         let skipped: Vec<String> = self
             .pending_update_reviews
             .drain(..)
@@ -226,12 +341,25 @@ impl Store {
         kind: OpKind,
         error: String,
     ) -> Task<Message> {
-        let mut operation = OperationState::starting(app_id, name, kind);
+        self.forget_failure(app_id);
+        // Each refusal is an attempt of its own, so it is reported again.
+        let attempt = self
+            .operation_attempts
+            .get(app_id)
+            .map_or(1, |attempt| attempt.saturating_add(1));
+        self.operation_attempts.insert(app_id.to_owned(), attempt);
+        let mut operation = OperationState::attempt(app_id, name, kind, attempt);
         operation.message = "Refused".into();
         operation.finished = true;
         operation.error = Some(error);
         self.operations.push(operation);
         Task::none()
+    }
+
+    /// A new attempt replaces the app's earlier failure.
+    fn forget_failure(&mut self, app_id: &str) {
+        self.operations
+            .retain(|op| op.app_id != app_id || op.error.is_none());
     }
 
     // Recheck mutable installation scope here; stale or synthetic UI actions must not bypass authorization.
@@ -302,6 +430,7 @@ impl Store {
             Ok(ids) => ids,
             Err(error) => return self.refuse_operation(&app_id, &name, kind, error.to_owned()),
         };
+        self.forget_failure(&app_id);
         self.operations
             .push(OperationState::attempt(&app_id, &name, kind, id.attempt));
         self.start_activity(id.clone(), activity_key, &name, kind);
@@ -440,10 +569,11 @@ impl Store {
                 };
                 let cancelled = matches!(&terminal, flatpak::OperationTerminal::Cancelled);
                 // One broken app does not hold back the updates behind it.
-                let stops_updates = match &terminal {
-                    flatpak::OperationTerminal::Failed(failure) => failure.fails_others,
-                    flatpak::OperationTerminal::Cancelled => true,
-                    _ => false,
+                let shared_failure = match &terminal {
+                    flatpak::OperationTerminal::Failed(failure) if failure.fails_others => {
+                        Some(failure.message.clone())
+                    }
+                    _ => None,
                 };
                 let mut finished = None;
                 if let Some(op) = self.operations.iter_mut().find(|op| {
@@ -590,14 +720,18 @@ impl Store {
                     self.start_installed_read(),
                     self.start_update_check(),
                     if update_finished {
-                        if stops_updates {
+                        if let Some(reason) = shared_failure {
+                            self.fail_pending_updates(&reason);
+                            Task::none()
+                        } else if cancelled {
                             self.abandon_pending_updates();
                             Task::none()
                         } else {
-                            self.start_next_update_review()
+                            self.start_next_review()
                         }
                     } else {
-                        Task::none()
+                        // An install that waited for a free place.
+                        self.start_next_install_retry()
                     },
                 ])
             }

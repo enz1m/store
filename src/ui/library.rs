@@ -86,15 +86,14 @@ pub(crate) fn view<'a>(store: &'a Store, rows: &'a [AppEntry], width: f32) -> El
 
     // Running work leads the main list; settled history sits behind the
     // Activity button so it never crowds the installed apps by default.
-    // An installed app's running update or removal shows in its own row
-    // below; this section is for what has no row yet (a new install) and for
-    // failures, which stay until dismissed.
+    // An installed app's running or failed work shows in its own row below;
+    // this section is for what has no row, such as a new install.
     let in_progress: Vec<&crate::model::OperationState> = store
         .operations
         .iter()
         .filter(|o| {
-            o.error.is_some()
-                || (!o.finished && !store.installed.iter().any(|entry| entry.id == o.app_id))
+            (o.error.is_some() || !o.finished)
+                && !store.installed.iter().any(|entry| entry.id == o.app_id)
         })
         .collect();
     let history: Vec<&crate::model::OperationState> = store
@@ -243,9 +242,8 @@ pub(crate) fn view<'a>(store: &'a Store, rows: &'a [AppEntry], width: f32) -> El
         );
     }
     // ---- In progress -------------------------------------------------------
-    // Running installs, updates and removals lead the list, one row and one
-    // progress bar each. A failure stays here, as its assertive alert, until
-    // the user dismisses it.
+    // New installs lead the list, one row and one progress bar each. A failed
+    // one stays until the user retries or dismisses it.
     if !in_progress.is_empty() {
         let running = in_progress.iter().filter(|o| !o.finished).count();
         let failed = in_progress.len() - running;
@@ -493,13 +491,13 @@ pub(crate) fn view<'a>(store: &'a Store, rows: &'a [AppEntry], width: f32) -> El
                 })
                 .collect(),
         );
-        // Running work on an installed app reports in that app's own row.
+        // Running and failed work on an installed app reports in its own row.
         let running_ops: Rc<std::collections::HashMap<String, crate::model::OperationState>> =
             Rc::new(
                 store
                     .operations
                     .iter()
-                    .filter(|op| !op.finished)
+                    .filter(|op| !op.finished || op.error.is_some())
                     .map(|op| (op.app_id.clone(), op.clone()))
                     .collect(),
             );

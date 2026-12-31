@@ -321,6 +321,12 @@ impl Store {
                     return task;
                 }
             }
+            Err(error) if consent.kind == OpKind::Update => {
+                let consent = self.install_consent.take().expect("checked consent");
+                let close = consent.focus.close_for_host::<Message>().into_task();
+                let failed = self.update_review_failed(&consent.app_id, &consent.name, error);
+                return Task::batch([close, failed]);
+            }
             Err(error) => consent.error = Some(error),
         }
         Task::none()
@@ -336,7 +342,7 @@ impl Store {
             .focus
             .reduce::<Message>(ModalHostEvent::Dismissed(DismissCause::CancelAction))
             .into_task()
-            .chain(self.start_next_update_review())
+            .chain(self.start_next_review())
     }
 
     pub(crate) fn install_consent_host(&mut self, event: ModalHostEvent) -> Task<Message> {
@@ -348,7 +354,7 @@ impl Store {
             self.confirmed_install = None;
             if let Some(consent) = self.install_consent.take() {
                 consent.cancellation.cancel();
-                return outcome.into_task().chain(self.start_next_update_review());
+                return outcome.into_task().chain(self.start_next_review());
             }
         }
         outcome.into_task()
@@ -388,6 +394,7 @@ impl Store {
         Task::batch([
             close,
             self.start_operation(consent.app_id, consent.name, consent.kind),
+            self.start_next_install_retry(),
         ])
     }
 }

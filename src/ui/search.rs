@@ -213,42 +213,41 @@ fn catalogue_row<'a>(
         })
         .build();
 
-    let trailing: Element<Message> = if let Some(op) =
-        operation.filter(|op| op.app_id == entry.id && !(op.finished && op.error.is_none()))
-    {
-        // A successfully finished operation is excluded: the reloaded
-        // installed list already turns this row into an installed one, and an
-        // operation-derived chip would double-announce it.
-        chrome::operation_slot(
-            op,
-            Length::Fixed(ROW_PROGRESS_WIDTH),
-            density.shows_action_labels(),
-        )
-    } else if entry.installed {
-        // The check alone, where the Install glyph sits on the rows around
-        // it: centred in a box the button's size. Every catalogue list, at
-        // every width, uses the same two glyphs.
-        let chip = chrome::state_chip(
-            "check",
-            crate::i18n::label("Installed"),
-            ChipTone::Success,
-            false,
-        );
-        let button =
-            enzui_widgets::toolbar_icon::TitlebarAffordanceTokens::DEFAULT.effective_control_size();
-        container(chip)
-            .center_x(Length::Fixed(button))
-            .center_y(Length::Fixed(button))
-            .into()
-    } else {
-        // Offer Install only with authoritative writable source-repository evidence.
-        // The glyph button on every list; the app page's filled Install
-        // stays the one primary call to action.
-        match repositories.install_refusal(&entry.origin) {
-            None => chrome::discover_install(entry),
-            Some(refusal) => crate::ui::library::refusal_chip(refusal),
-        }
-    };
+    let trailing: Element<Message> =
+        if let Some(op) = operation.filter(|op| op.app_id == entry.id && !op.finished) {
+            // A finished operation is excluded: the reloaded installed list already
+            // turns this row into an installed one, and a failed install has its
+            // notice and can be started again here.
+            chrome::operation_slot(
+                op,
+                Length::Fixed(ROW_PROGRESS_WIDTH),
+                density.shows_action_labels(),
+            )
+        } else if entry.installed {
+            // The check alone, where the Install glyph sits on the rows around
+            // it: centred in a box the button's size. Every catalogue list, at
+            // every width, uses the same two glyphs.
+            let chip = chrome::state_chip(
+                "check",
+                crate::i18n::label("Installed"),
+                ChipTone::Success,
+                false,
+            );
+            let button = enzui_widgets::toolbar_icon::TitlebarAffordanceTokens::DEFAULT
+                .effective_control_size();
+            container(chip)
+                .center_x(Length::Fixed(button))
+                .center_y(Length::Fixed(button))
+                .into()
+        } else {
+            // Offer Install only with authoritative writable source-repository evidence.
+            // The glyph button on every list; the app page's filled Install
+            // stays the one primary call to action.
+            match repositories.install_refusal(&entry.origin) {
+                None => chrome::discover_install(entry),
+                Some(refusal) => crate::ui::library::refusal_chip(refusal),
+            }
+        };
     // Keep every trailing state clear of the scrollbar gutter.
     let trailing: Element<Message> = container(trailing)
         .padding(Padding::new(0.0).right(SpaceToken::Sm.px()))

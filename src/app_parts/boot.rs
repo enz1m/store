@@ -273,6 +273,7 @@ impl Store {
                 .iter()
                 .find_map(|arg| crate::install_consent::review_link(arg)),
             pending_update_reviews: std::collections::VecDeque::new(),
+            pending_install_retries: std::collections::VecDeque::new(),
             install_consent: None,
             install_review_generation: 0,
             confirmed_install: None,
@@ -307,7 +308,7 @@ impl Store {
             close_recovery_error: None,
             toasts: enzui_widgets::toast_host::ToastHost::new().id_prefix("store-toast"),
             toast_expiry: enzui_widgets::toast_host::ToastExpirySchedule::default(),
-            toasted_failures: Vec::new(),
+            failure_notices: Vec::new(),
             close_recovery_toast: None,
             close_failure_dismissed: None,
             catalog_source: std::sync::Arc::new(catalog::HttpCatalogSource::new()),

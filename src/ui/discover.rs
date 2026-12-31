@@ -590,20 +590,19 @@ fn featured_panel<'a>(
     // The one explicit control on the featured surface: the surface itself
     // activates the detail route (`enz_list_row_surface` below), and yields to
     // this button via `focus_button::is_event_captured`.
-    let install: Element<Message> =
-        if let Some(op) = operation.filter(|op| !(op.finished && op.error.is_none())) {
-            // Starting the install does not navigate, so its progress has to be
-            // visible in the slot the button occupied.
-            chrome::operation_slot(op, Length::Fixed(FEATURED_ACTION_WIDTH), true)
-        } else if entry.installed {
-            banner_open(store, entry, brand, palette)
-        } else {
-            // Featured installation requires a source repository this build can mutate.
-            match repositories.install_refusal(&entry.origin) {
-                None => banner_install(entry, brand, palette),
-                Some(refusal) => banner_fact("lock", refusal.label.to_owned(), brand),
-            }
-        };
+    let install: Element<Message> = if let Some(op) = operation.filter(|op| !op.finished) {
+        // Starting the install does not navigate, so its progress has to be
+        // visible in the slot the button occupied.
+        chrome::operation_slot(op, Length::Fixed(FEATURED_ACTION_WIDTH), true)
+    } else if entry.installed {
+        banner_open(store, entry, brand, palette)
+    } else {
+        // Featured installation requires a source repository this build can mutate.
+        match repositories.install_refusal(&entry.origin) {
+            None => banner_install(entry, brand, palette),
+            Some(refusal) => banner_fact("lock", refusal.label.to_owned(), brand),
+        }
+    };
 
     let icon_px = if density.shows_installs() {
         FEATURED_ICON_PX

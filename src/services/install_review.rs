@@ -57,47 +57,36 @@ impl RefTarget {
     }
 }
 
-/// Plain-language text for a worker's fixed refusal reason. Unknown or absent
-/// reasons keep the generic text; worker output is never shown verbatim.
+/// Plain-language text for a worker's fixed refusal reason, or `None` when the
+/// worker does not know it either. Worker output is never shown verbatim.
 pub(crate) fn reason_message(reason: Option<&str>) -> Option<&'static str> {
     Some(match reason? {
-        "runtime-unavailable" => {
-            "The app needs a runtime that no configured repository provides. Installation has not started."
+        "runtime-unavailable" => "Something this app needs is not available.",
+        "app-not-found" | "app-not-resolved" | "remote-not-found" => {
+            "This app is no longer offered."
         }
-        "app-not-found" => {
-            "The repository no longer offers this app. Installation has not started."
+        "repository-unreachable" => super::unreachable(),
+        "untrusted-source" => "The signature was not accepted.",
+        "needs-newer-flatpak" => "This app needs a newer version of the system.",
+        "invalid-data" => "The server sent data that could not be read.",
+        "out-of-space" => super::OUT_OF_SPACE,
+        "not-authorized" => "The server refused access.",
+        "not-allowed-here" => super::NOT_ALLOWED_HERE,
+        "timed-out" => "It took too long. Try again.",
+        "installed-source-changed" | "review-stale" => {
+            "The app changed in the meantime. Try again."
         }
-        "remote-not-found" => {
-            "The repository is no longer configured. Installation has not started."
-        }
-        "repository-unreachable" => {
-            "The repository could not be reached. Check the connection and try again."
-        }
-        "untrusted-source" => {
-            "The repository's signature could not be verified. Installation has not started."
-        }
-        "needs-newer-flatpak" => {
-            "This app needs a newer version of Flatpak. Installation has not started."
-        }
-        "invalid-data" => "The repository returned invalid app data. Installation has not started.",
-        "out-of-space" => {
-            "There is not enough disk space for this app. Installation has not started."
-        }
-        "not-authorized" => {
-            "The repository refused access to this app. Installation has not started."
-        }
-        "timed-out" => "The permission review took too long. Check the repository and try again.",
-        "app-not-resolved" => {
-            "The repository did not resolve this app. Installation has not started."
-        }
-        "installed-source-changed" => "The app's installed source changed. Review it again.",
         "not-installed" => "The app is no longer installed.",
-        "review-stale" => "The app or its permissions changed during review. Review it again.",
-        "review-incomplete" => {
-            "Flatpak could not prepare this installation. Installation has not started."
-        }
         _ => return None,
     })
+}
+
+/// The worker's own account of a failure, which only the journal gets.
+fn log_worker(app_id: &str, stderr: &[u8]) {
+    let text = super::flatpak_failure::sanitize_diagnostic(&String::from_utf8_lossy(stderr));
+    if !text.is_empty() {
+        eprintln!("Store: {app_id}: {text}");
+    }
 }
 
 pub(crate) fn request(
@@ -141,8 +130,10 @@ fn request_with_program(
     let reply: Value = serde_json::from_slice(&output.stdout)
         .map_err(|_| "Invalid permission service response".to_owned())?;
     if !output.status.success() || reply.get("ok") != Some(&Value::Bool(true)) {
-        return Err(reason_message(reply["reason"].as_str()).map_or_else(
-            || "Permission review failed. Check the repository and try again; installation has not been verified.".into(), str::to_owned));
+        log_worker(body["app_id"].as_str().unwrap_or_default(), &output.stderr);
+        return Err(reason_message(reply["reason"].as_str())
+            .unwrap_or(super::UNKNOWN_REASON)
+            .to_owned());
     }
     reply
         .get("result")
@@ -266,21 +257,15 @@ pub(crate) fn validate_plan(plan: &Value, app_id: &str, remote: &str) -> Result<
 const PROGRESS_FRAME_MAX_BYTES: usize = 1024;
 const STREAM_STDOUT_MAX_BYTES: usize = 128 * 101 * PROGRESS_FRAME_MAX_BYTES + 1024 * 1024;
 
-/// Why a confirmed installation failed. Older services give no reason.
-pub(crate) fn confirm_failure(result: &Value) -> super::Failure {
-    let message = match result["reason"].as_str() {
-        Some("out-of-space") => {
-            Some("There is not enough free disk space. Free some space and try again.")
-        }
-        reason @ Some("repository-unreachable") => reason_message(reason),
-        _ => None,
-    };
-    super::Failure {
-        message: message
-            .unwrap_or("Installation could not be verified. Any saved permission restrictions remain in place. Review the app before retrying.")
-            .into(),
-        fails_others: message.is_some(),
-    }
+/// Why a confirmed installation failed: the reason is in the result, or beside
+/// it when the worker refused the request.
+pub(crate) fn confirm_failure(reply: &Value) -> super::Failure {
+    let reason = reply["result"]["reason"]
+        .as_str()
+        .or_else(|| reply["reason"].as_str());
+    reason_message(reason)
+        .unwrap_or(super::UNKNOWN_REASON)
+        .into()
 }
 
 pub(crate) fn install(
@@ -370,7 +355,8 @@ pub(crate) fn install(
                 "installed"
             }
     {
-        return Err(confirm_failure(&reply["result"]));
+        log_worker(&review.app_id, &output.stderr);
+        return Err(confirm_failure(&reply));
     }
     Ok(())
 }

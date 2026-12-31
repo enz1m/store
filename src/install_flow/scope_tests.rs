@@ -118,15 +118,61 @@ fn update_all_continues_after_one_app_fails() {
         (
             store.install_consent.is_some(),
             store.pending_update_reviews.len(),
+            store.failure_notices.len(),
         )
     };
     assert_eq!(
         fail(serde_json::json!({"status": "installation-failed"})),
-        (true, 1)
+        (true, 1, 0)
     );
     // The next one would meet a full disk too.
     assert_eq!(
         fail(serde_json::json!({"reason": "out-of-space"})),
-        (false, 0)
+        (false, 0, 1)
     );
+    // All three are told in one notice, and its button starts them again.
+    let reasons: Vec<_> = store
+        .operations
+        .iter()
+        .map(|op| op.error.as_deref())
+        .collect();
+    assert_eq!(
+        reasons,
+        [
+            Some(crate::services::UNKNOWN_REASON),
+            Some(crate::services::OUT_OF_SPACE),
+            Some(crate::services::OUT_OF_SPACE)
+        ]
+    );
+    let notice = store.failure_notices[0].clone();
+    assert_eq!(notice.apps.len(), 3);
+    let _ = store.retry_toasted_failure(notice.id);
+    assert!(store.operations.iter().all(|op| op.error.is_none()));
+    assert!(store.install_consent.is_some());
+    assert_eq!(store.pending_update_reviews.len(), 2);
+}
+
+#[test]
+fn retried_installs_are_reviewed_one_after_the_other() {
+    let mut store = browse_store();
+    let apps = ["org.test.Hero", "org.test.Second"];
+    let failed = apps.map(|id| {
+        let _ = store.refuse_operation(id, id, OpKind::Install, "broken".into());
+        (id.to_owned(), 1)
+    });
+    let _ = store.retry_failed(&failed);
+    let reviewed = |store: &Store| store.install_consent.as_ref().map(|c| c.app_id.clone());
+    let waiting = |store: &Store| -> Vec<String> {
+        let failed = store.operations.iter().filter(|op| op.error.is_some());
+        failed.map(|op| op.app_id.clone()).collect()
+    };
+    assert_eq!(reviewed(&store).as_deref(), Some(apps[0]));
+    assert_eq!(
+        waiting(&store),
+        [apps[1]],
+        "its failure stays until its turn"
+    );
+    let _ = store.cancel_install_consent();
+    assert_eq!(reviewed(&store).as_deref(), Some(apps[1]));
+    assert!(waiting(&store).is_empty());
 }

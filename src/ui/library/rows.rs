@@ -19,8 +19,13 @@ pub(crate) fn installed_row<'a>(
     entry: &AppEntry,
     density: RowDensity,
     update: Option<crate::services::Authorization>,
-    running: Option<&OperationState>,
+    operation: Option<&OperationState>,
 ) -> Element<'a, Message> {
+    let running = operation.filter(|op| !op.finished);
+    // An update that no longer waits has no failure to explain.
+    let failure = operation
+        .filter(|op| op.kind != crate::model::OpKind::Update || entry.update_available)
+        .and_then(|op| op.error.clone());
     // Whether this row offers its own Update control. When it does, the
     // control (under the "Available updates" heading) already says so, and
     // the "Update available" chip only crowded the metadata strip until it
@@ -52,6 +57,8 @@ pub(crate) fn installed_row<'a>(
                 )
             },
         );
+
+    let subtitle = failure.map_or_else(|| subtitle.build(), failure_line);
 
     let id_for_update = entry.id.clone();
     let name_for_update = entry.name.clone();
@@ -102,7 +109,7 @@ pub(crate) fn installed_row<'a>(
         return chrome::app_row(
             entry.icon_image.as_ref(),
             &entry.name,
-            subtitle.build(),
+            subtitle,
             actions.into(),
             row_detail_message,
             None,
@@ -186,17 +193,30 @@ pub(crate) fn installed_row<'a>(
     chrome::app_row(
         entry.icon_image.as_ref(),
         &entry.name,
-        subtitle.build(),
+        subtitle,
         actions.into(),
         row_detail_message,
         None,
     )
 }
 
+/// Why the app's last operation failed, in place of its metadata.
+fn failure_line<'a>(reason: String) -> Element<'a, Message> {
+    let reason = crate::i18n::text(&reason);
+    row![
+        enzui_widgets::icon::enz_icon("circle-alert")
+            .size(12.0)
+            .tint_resolved(|theme| crate::theme::palette(theme).tone_error_fg),
+        chrome::muted_line(reason),
+    ]
+    .spacing(SpaceToken::Xs.px())
+    .align_y(Alignment::Center)
+    .into()
+}
+
 // The same [`chrome::app_row`] and [`chrome::operation_slot`] the installed
 // rows and the other routes use, so one list is not rendered by two grammars.
-// A failure keeps its row with the "Failed" chip; the failure itself is a
-// bottom-right error toast (`Store::reconcile_failure_toasts`).
+// A failed install shows its reason and can be retried from its row.
 pub(super) fn operation_row<'a>(
     op: &OperationState,
     icon: Option<&crate::bounded_image::RenderImage>,
@@ -204,33 +224,44 @@ pub(super) fn operation_row<'a>(
     // A live operation reports in the subtitle so the name keeps the row's
     // flexible width; the trailing slot holds only Cancel. A settled one keeps
     // its past-tense chip.
-    let (subtitle, trailing): (Element<'a, Message>, Element<'a, Message>) = if op.finished {
-        (
-            chrome::muted_line(op.app_id.clone()),
-            chrome::operation_slot(op, Length::Shrink, true),
-        )
-    } else {
-        // The same pill and Cancel an installed app's row shows.
-        let progress = if op.cancel.cancel_is_actionable() || !op.cancel.offers_cancel() {
-            chrome::progress_pill(
-                op.kind.verb(),
-                &op.name,
-                op.completion(),
-                Length::Fixed(ROW_PROGRESS_PILL_WIDTH),
-                ButtonSize::Sm.tokens().height,
+    let (subtitle, trailing): (Element<'a, Message>, Element<'a, Message>) =
+        if let Some(reason) = &op.error {
+            let retry = (op.kind == crate::model::OpKind::Install).then(|| {
+                enz_button(
+                    crate::i18n::label("Retry"),
+                    Message::InstallRequested(op.app_id.clone(), op.name.clone()),
+                )
+                .kind(ButtonKind::Accent)
+                .size(ButtonSize::Sm)
+            });
+            (failure_line(reason.clone()), row![].push(retry).into())
+        } else if op.finished {
+            (
+                chrome::muted_line(op.app_id.clone()),
+                chrome::operation_slot(op, Length::Shrink, true),
             )
         } else {
-            // Reaping: the cancelled attempt's message replaces the meter.
-            chrome::muted_line(op.message.clone())
+            // The same pill and Cancel an installed app's row shows.
+            let progress = if op.cancel.cancel_is_actionable() || !op.cancel.offers_cancel() {
+                chrome::progress_pill(
+                    op.kind.verb(),
+                    &op.name,
+                    op.completion(),
+                    Length::Fixed(ROW_PROGRESS_PILL_WIDTH),
+                    ButtonSize::Sm.tokens().height,
+                )
+            } else {
+                // Reaping: the cancelled attempt's message replaces the meter.
+                chrome::muted_line(op.message.clone())
+            };
+            let mut trailing = row![progress]
+                .spacing(SpaceToken::Space3.px())
+                .align_y(Alignment::Center);
+            if let Some(cancel) = chrome::cancel_icon(op) {
+                trailing = trailing.push(cancel);
+            }
+            (chrome::muted_line(op.app_id.clone()), trailing.into())
         };
-        let mut trailing = row![progress]
-            .spacing(SpaceToken::Space3.px())
-            .align_y(Alignment::Center);
-        if let Some(cancel) = chrome::cancel_icon(op) {
-            trailing = trailing.push(cancel);
-        }
-        (chrome::muted_line(op.app_id.clone()), trailing.into())
-    };
 
     chrome::app_row(
         icon,

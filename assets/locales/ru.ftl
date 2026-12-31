@@ -369,22 +369,7 @@ app-downloads-installs-f719be = { $downloads ->
     }
 app-count-k-installs-bc7a90 = { NUMBER($count, minimumFractionDigits: 0, maximumFractionDigits: 1) }K устанавливает
 app-count-m-installs-010070 = { NUMBER($count, minimumFractionDigits: 0, maximumFractionDigits: 1) }M устанавливает
-app-the-app-needs-a-runtime-that-no-configured-repository-provides-i-43baff = Приложению требуется среда выполнения, которую не предоставляет ни один настроенный репозиторий. Установка не началась.
-app-the-repository-no-longer-offers-this-app-installation-has-not-st-7a58df = Репозиторий больше не предлагает это приложение. Установка не началась.
-app-the-repository-is-no-longer-configured-installation-has-not-star-3c69a9 = Репозиторий больше не настроен. Установка не началась.
-app-the-repository-could-not-be-reached-check-the-connection-and-try-1bda97 = Доступ к хранилищу невозможен. Проверьте соединение и повторите попытку.
-app-the-repository-s-signature-could-not-be-verified-installation-ha-87a5cd = Подпись репозитория не удалось проверить. Установка не началась.
-app-this-app-needs-a-newer-version-of-flatpak-installation-has-not-s-358125 = Этому приложению требуется более новая версия Flatpak. Установка не началась.
-app-the-repository-returned-invalid-app-data-installation-has-not-st-e04958 = Репозиторий вернул неверные данные приложения. Установка не началась.
-app-there-is-not-enough-disk-space-for-this-app-installation-has-not-1a9f22 = Для этого приложения недостаточно места на диске. Установка не началась.
-app-the-repository-refused-access-to-this-app-installation-has-not-s-8c113d = Репозиторий отказал в доступе к этому приложению. Установка не началась.
-app-the-permission-review-took-too-long-check-the-repository-and-try-54016b = Проверка разрешения заняла слишком много времени. Проверьте репозиторий и повторите попытку.
-app-the-repository-did-not-resolve-this-app-installation-has-not-sta-75c577 = Репозиторий не разрешил это приложение. Установка не началась.
-app-the-app-s-installed-source-changed-review-it-again-1ec17a = Установленный источник приложения изменился. Просмотрите его еще раз.
 app-the-app-is-no-longer-installed-9b92fa = Приложение больше не установлено.
-app-the-app-or-its-permissions-changed-during-review-review-it-again-3ae872 = Приложение или его разрешения были изменены во время проверки. Просмотрите его еще раз.
-app-flatpak-could-not-prepare-this-installation-installation-has-not-ba2d8d = Flatpak не смог подготовить эту установку. Установка не началась.
-app-permission-review-failed-check-the-repository-and-try-again-inst-d5f057 = Проверка разрешения не удалась. Проверьте репозиторий и повторите попытку; установка не проверена.
 app-permission-service-could-not-start-ce9a7b = Служба разрешений не может запуститься
 app-permission-service-was-interrupted-or-did-not-respond-214985 = Служба разрешений была прервана или не ответила
 app-invalid-permission-service-response-431db4 = Неверный ответ службы разрешений
@@ -533,3 +518,30 @@ app-access-fonts = Настройки шрифтов
 app-declared-permissions-only = Только заявленные разрешения
 app-update-access = Новые разрешения включены. Их можно отключить ниже.
 app-find-network-devices = Поиск устройств в вашей сети
+app-reason-no-connection = Нет подключения к интернету.
+app-reason-unreachable = Не удалось связаться с сервером. Повторите попытку позже.
+app-reason-no-space = Недостаточно свободного места на диске.
+app-reason-not-allowed-here = Это нужно сделать с рабочего стола.
+app-reason-unknown = Причина неизвестна. Подробности есть в системном журнале.
+app-reason-needs-missing = Недоступно то, что нужно этому приложению.
+app-reason-not-offered = Это приложение больше не предлагается.
+app-reason-signature = Подпись не принята.
+app-reason-newer-system = Этому приложению нужна более новая версия системы.
+app-reason-bad-data = Сервер прислал данные, которые не удалось прочитать.
+app-reason-refused = Сервер отказал в доступе.
+app-reason-timed-out = Это заняло слишком много времени. Повторите попытку.
+app-reason-changed = Приложение за это время изменилось. Повторите попытку.
+app-retry-all = Повторить все
+app-list-shows-reasons = В списке указана причина для каждого приложения.
+app-several-not-installed = { $count ->
+    [few] { $count } приложения не установлены
+   *[other] { $count } приложений не установлено
+}
+app-several-not-updated = { $count ->
+    [few] { $count } приложения не обновлены
+   *[other] { $count } приложений не обновлено
+}
+app-several-not-removed = { $count ->
+    [few] { $count } приложения не удалены
+   *[other] { $count } приложений не удалено
+}

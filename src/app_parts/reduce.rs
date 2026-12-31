@@ -38,8 +38,8 @@ impl Store {
         };
         self.settle_discover_order();
         self.sync_projection();
-        self.sync_shell_activity();
         self.reconcile_failure_toasts();
+        self.sync_shell_activity();
         // An unchanged earliest deadline keeps its armed wake.
         self.toasts
             .sync_expiry(&mut self.toast_expiry, std::time::Instant::now());
@@ -181,6 +181,7 @@ impl Store {
             Message::ReleaseHistoryEvent(event) => self.batch1_release_history_event(event),
             Message::OpenUrl(url) => self.batch1_open_url(url),
             Message::WindowOpened(id) => self.batch1_window_opened(id),
+            Message::FailedOperationsRetried(failed) => self.retry_failed(&failed),
             Message::ActivityWindowTagged(id, tag, queued) => {
                 if self.window == Some(id) {
                     self.shell_activity.confirm_tag(id, tag, queued);

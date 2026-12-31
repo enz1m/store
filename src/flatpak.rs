@@ -235,7 +235,7 @@ fn operation_stream(
                     &worker_cancellation,
                     &mut sink,
                 )
-                .map_err(services::Failure::from_flatpak)
+                .map_err(|message| services::Failure::from_flatpak(&message))
             }
             OpKind::Install if reviewed_install.is_some() => services::install_review::install(
                 reviewed_install.as_ref().expect("reviewed install"),
@@ -283,7 +283,7 @@ fn operation_stream(
                 removed_unused =
                     services::remove_unused_user_refs(&program, scope, &worker_cancellation);
             })
-            .map_err(services::Failure::from),
+            .map_err(|message| services::Failure::from_flatpak(&message)),
         };
         drop(sink);
         let terminal = match result {

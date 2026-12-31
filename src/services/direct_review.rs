@@ -211,7 +211,9 @@ fn app_ref(raw: &str, app_id: &str) -> Result<String, String> {
         || !is_valid_branch(parts[3])
     {
         return Err(
-            "The repository did not resolve this app. Installation has not started.".into(),
+            super::install_review::reason_message(Some("app-not-resolved"))
+                .expect("known review refusal")
+                .into(),
         );
     }
     Ok(reference.to_owned())

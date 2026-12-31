@@ -89,6 +89,8 @@ pub(crate) enum Message {
     /// Records a window that can own portal requests.
     WindowOpened(iced::window::Id),
     ActivityWindowTagged(iced::window::Id, String, bool),
+    /// Try again on the bar, for this app and failed attempt.
+    FailedOperationsRetried(Vec<(String, u64)>),
     /// Invalidates a portal parent window.
     WindowClosed(iced::window::Id),
     /// Delivers a parent export for a queued URL open.
@@ -463,6 +465,7 @@ impl enzui_core::crash_report::MessageKind for Message {
             Self::ReleaseHistoryEvent(..) => "ReleaseHistoryEvent",
             Self::WindowOpened(..) => "WindowOpened",
             Self::ActivityWindowTagged(..) => "ActivityWindowTagged",
+            Self::FailedOperationsRetried(..) => "FailedOperationsRetried",
             Self::WindowClosed(..) => "WindowClosed",
             Self::OpenUrl(..) => "OpenUrl",
             Self::OpenUrlParentExported { .. } => "OpenUrlParentExported",
