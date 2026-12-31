@@ -76,7 +76,6 @@ app-manage-software-repositories-050982 = Zarządzaj repozytoriami oprogramowani
 app-monthly-installs-5be167 = Instalacje miesięcznie
 app-name-dcd1d5 = Nazwa
 app-network-1744b9 = Sieć
-app-new-access-in-this-update-0a2738 = Nowe uprawnienia w tej aktualizacji
 app-no-app-selected-220f87 = Nie wybrano aplikacji
 app-no-apps-in-this-category-yet-556223 = W tej kategorii nie ma jeszcze aplikacji.
 app-no-categories-yet-7373b4 = Nie ma jeszcze kategorii.

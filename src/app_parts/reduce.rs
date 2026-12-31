@@ -80,17 +80,7 @@ impl Store {
                 Task::none()
             }
             Message::Launched => {
-                let (intents, raise) = self.instance.drain(self.window);
-                for intent in intents {
-                    if let enzui_core::activation::ApplicationIntent::Open(uris) = intent
-                        && let Some(id) = uris
-                            .iter()
-                            .find_map(|uri| crate::install_consent::review_link(uri))
-                    {
-                        self.review_link = Some(id);
-                        return Task::batch([raise, self.open_waiting_review()]);
-                    }
-                }
+                let (_, raise) = self.instance.drain(self.window);
                 raise
             }
 

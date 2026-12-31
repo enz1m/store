@@ -77,7 +77,6 @@ app-manage-software-repositories-050982 = Kelola repositori perangkat lunak
 app-monthly-installs-5be167 = Pemasangan bulanan
 app-name-dcd1d5 = Nama
 app-network-1744b9 = Jaringan
-app-new-access-in-this-update-0a2738 = Akses baru dalam pembaruan ini
 app-no-app-selected-220f87 = Tidak ada aplikasi yang dipilih
 app-no-apps-in-this-category-yet-556223 = Belum ada aplikasi dalam kategori ini.
 app-no-categories-yet-7373b4 = Belum ada kategori.

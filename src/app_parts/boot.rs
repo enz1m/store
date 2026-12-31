@@ -269,9 +269,6 @@ impl Store {
             pending_uninstall_ref: None,
             pending_uninstall_scope: services::InstallScope::Unknown,
             pending_uninstall_web_apps: 0,
-            review_link: args
-                .iter()
-                .find_map(|arg| crate::install_consent::review_link(arg)),
             pending_update_reviews: std::collections::VecDeque::new(),
             pending_install_retries: std::collections::VecDeque::new(),
             install_consent: None,

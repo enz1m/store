@@ -47,6 +47,8 @@ pub(crate) const FLATPAK_ENV_ALLOWLIST: &[&str] = &[
     "XDG_DATA_DIRS",
     "XDG_CONFIG_HOME",
     "XDG_CACHE_HOME",
+    // The permission service lists new access here.
+    "XDG_STATE_HOME",
     "XDG_RUNTIME_DIR",
     "DBUS_SESSION_BUS_ADDRESS",
     "DISPLAY",

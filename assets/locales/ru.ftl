@@ -77,7 +77,6 @@ app-manage-software-repositories-050982 = Управление репозито�
 app-monthly-installs-5be167 = Ежемесячные установки
 app-name-dcd1d5 = Имя
 app-network-1744b9 = Сеть
-app-new-access-in-this-update-0a2738 = Новый доступ в этом обновлении
 app-no-app-selected-220f87 = Приложение не выбрано
 app-no-apps-in-this-category-yet-556223 = В этой категории пока нет приложений.
 app-no-categories-yet-7373b4 = Категории пока нет.

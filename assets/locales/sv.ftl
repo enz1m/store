@@ -76,7 +76,6 @@ app-manage-software-repositories-050982 = Hantera programvaruförråd
 app-monthly-installs-5be167 = Installationer per månad
 app-name-dcd1d5 = Namn
 app-network-1744b9 = Nätverk
-app-new-access-in-this-update-0a2738 = Ny åtkomst i den här uppdateringen
 app-no-app-selected-220f87 = Ingen app vald
 app-no-apps-in-this-category-yet-556223 = Inga appar i den här kategorin än.
 app-no-categories-yet-7373b4 = Inga kategorier än.

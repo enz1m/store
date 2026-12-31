@@ -154,11 +154,7 @@ impl Store {
             return Task::none();
         }
         if let Some((id, name)) = self.pending_update_reviews.pop_front() {
-            let task = self.start_operation(id.clone(), name, OpKind::Update);
-            if let Some(review) = self.install_consent.as_mut().filter(|r| r.app_id == id) {
-                review.batch = true;
-            }
-            return task;
+            return self.start_operation(id, name, OpKind::Update);
         }
         self.start_next_install_retry()
     }

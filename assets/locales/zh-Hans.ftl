@@ -77,7 +77,6 @@ app-manage-software-repositories-050982 = 管理软件仓库
 app-monthly-installs-5be167 = 每月安装量
 app-name-dcd1d5 = 名称
 app-network-1744b9 = 网络
-app-new-access-in-this-update-0a2738 = 本次更新新增的访问权限
 app-no-app-selected-220f87 = 未选择应用
 app-no-apps-in-this-category-yet-556223 = 此类别中尚无应用。
 app-no-categories-yet-7373b4 = 尚无类别。

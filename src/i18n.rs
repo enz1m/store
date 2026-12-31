@@ -271,7 +271,6 @@ const MESSAGES: &[(&str, &str)] = &[
     ("Name", "app-name-dcd1d5"),
     ("Needed by X11 apps to draw efficiently.", "app-needed-by-x11-apps-to-draw-efficiently-a77d74"),
     ("Network", "app-network-1744b9"),
-    ("New access in this update", "app-new-access-in-this-update-0a2738"),
     ("New in this update", "app-new-in-this-update-d30dbc"),
     ("Next screenshot", "app-next-screenshot-fd250f"),
     ("No app selected", "app-no-app-selected-220f87"),

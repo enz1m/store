@@ -77,7 +77,6 @@ app-manage-software-repositories-050982 = সফ্টওয়্যার স�
 app-monthly-installs-5be167 = মাসিক ইনস্টলেশন
 app-name-dcd1d5 = নাম
 app-network-1744b9 = নেটওয়ার্ক
-app-new-access-in-this-update-0a2738 = এই আপডেটে নতুন অ্যাক্সেস
 app-no-app-selected-220f87 = কোনো অ্যাপ নির্বাচন করা হয়নি
 app-no-apps-in-this-category-yet-556223 = এই বিভাগে এখনও কোনো অ্যাপ নেই।
 app-no-categories-yet-7373b4 = এখনও কোন বিভাগ নেই.

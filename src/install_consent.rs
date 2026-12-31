@@ -24,37 +24,7 @@ pub(crate) struct Restriction {
     pub blocked: bool,
 }
 
-pub(crate) fn review_link(uri: &str) -> Option<String> {
-    let id = uri.strip_prefix("enzim-store:review/")?;
-    crate::flatpak_args::validate_app_id(id).ok()?;
-    Some(id.to_owned())
-}
-
-impl Store {
-    pub(crate) fn open_waiting_review(&mut self) -> Task<Message> {
-        if !self.installed_known
-            || !matches!(self.remotes_load, services::RemoteLoad::Loaded)
-            || self.install_consent.is_some()
-            || !self.pending_update_reviews.is_empty()
-        {
-            return Task::none();
-        }
-        let Some(id) = self.review_link.take().filter(|id| self.is_installed(id)) else {
-            return Task::none();
-        };
-        let name = self.app_display_name(&id).unwrap_or_else(|| id.clone());
-        let detail = self.batch1_open_app_detail(id.clone());
-        let review = self.start_operation(id, name, OpKind::Update);
-        if let Some(consent) = self.install_consent.as_mut() {
-            consent.from_notice = true;
-        }
-        Task::batch([detail, review])
-    }
-}
-
 pub(crate) struct Consent {
-    pub(crate) batch: bool,
-    from_notice: bool,
     pub generation: u64,
     pub kind: OpKind,
     pub app_id: String,
@@ -181,8 +151,6 @@ impl Store {
             }),
         );
         self.install_consent = Some(Consent {
-            batch: false,
-            from_notice: false,
             generation,
             kind,
             app_id: app_id.clone(),
@@ -288,37 +256,10 @@ impl Store {
                     return Task::none();
                 }
                 consent.restrictions = restrictions(&plan, &consent.app_id);
-                let unattended = !consent.from_notice
-                    && (confirms_without_review(&plan)
-                        || (consent.batch && !consent.direct && signatures_verified(&plan)));
-                let mut titles = Vec::new();
-                if unattended && consent.batch {
-                    for row in consent.restrictions.iter().filter(|row| row.added) {
-                        let title = match row.category.as_str() {
-                            "system_bus" | "session_bus" if row.title.contains('.') => &row.detail,
-                            _ => &row.title,
-                        };
-                        if !titles.contains(title) {
-                            titles.push(title.clone());
-                        }
-                    }
-                    if !undescribed_additions(&plan, &consent.restrictions).is_empty() {
-                        titles.push(crate::i18n::label("New access in this update").into());
-                    }
-                }
+                let unattended = confirms_without_review(&plan);
                 consent.plan = Some(plan);
                 if unattended {
-                    let app = consent.app_id.clone();
-                    let task = self.confirm_install_consent();
-                    if !titles.is_empty()
-                        && let Some(attempt) = self.operation_attempts.get(&app)
-                        && let Some(completion) = self
-                            .operation_completions
-                            .get_mut(&crate::model::OperationId::new(app, *attempt))
-                    {
-                        completion.new_access = titles;
-                    }
-                    return task;
+                    return self.confirm_install_consent();
                 }
             }
             Err(error) if consent.kind == OpKind::Update => {
@@ -417,13 +358,17 @@ fn adds_access(plan: &Value) -> bool {
             .is_none_or(|additions| !additions.is_empty())
 }
 
-/// Whether a reviewed plan may proceed without the person confirming it: an
-/// update that requests no new access, from a signed source when the
-/// permission service resolved it. Every install waits for confirmation.
+/// Whether a reviewed plan may proceed without the person confirming it: any
+/// update from a signed source that the permission service resolved. The
+/// desktop tells of new access afterwards. Without the service nothing does, so
+/// an update that adds access waits. Every install waits for confirmation.
 pub(crate) fn confirms_without_review(plan: &Value) -> bool {
     plan["action"] == "update"
-        && !adds_access(plan)
-        && (plan["direct"] == true || signatures_verified(plan))
+        && if plan["direct"] == true {
+            !adds_access(plan)
+        } else {
+            signatures_verified(plan)
+        }
 }
 
 /// A pinned reinstall's review must resolve the app on the recorded branch and arch.
@@ -1242,30 +1187,6 @@ mod tests {
     }
 
     #[test]
-    fn update_all_counts_only_new_access_left_on_by_the_user() {
-        let mut store = update_store();
-        let _ = store.update(Message::UpdateAllRequested);
-        let consent = store.install_consent.as_ref().unwrap();
-        let generation = consent.generation;
-        let mut plan = update_plan(consent, true);
-        plan["remote"]["gpg_verify"] = json!(true);
-        plan["operations"][0]["remote_identity"] = json!({"gpg_verify":true});
-        plan["operations"][0]["metadata"]["Context"]["sockets"] = json!("pulseaudio;");
-        plan["permission_additions"] = json!([
-            {"group":"Context","key":"shared","requested":"network"},
-            {"group":"Context","key":"sockets","requested":"pulseaudio"}
-        ]);
-        plan["override_sources"] = json!([{"policy":{"Context":{"shared":"!network;"}}}]);
-        let _ = store.install_review_loaded(generation, Ok(plan));
-        assert!(store.install_consent.is_none());
-        let id = crate::model::OperationId::new("org.test.First", 1);
-        assert_eq!(
-            store.operation_completions[&id].new_access,
-            [crate::i18n::label("Microphone and sound")]
-        );
-    }
-
-    #[test]
     fn without_the_permission_service_an_update_adding_access_waits_with_it_highlighted() {
         let mut store = update_store();
         store.permission_service = false;
@@ -1406,7 +1327,7 @@ mod tests {
     }
 
     #[test]
-    fn only_updates_without_new_access_skip_confirmation() {
+    fn only_signed_updates_skip_confirmation() {
         let install = json!({"remote":{"gpg_verify":true},"operations":[
             {"remote_identity":{"gpg_verify":true}},{"remote_identity":{"gpg_verify":true}}]});
         assert!(!confirms_without_review(&install), "a signed install");
@@ -1438,6 +1359,8 @@ mod tests {
         ] {
             let mut added = update.clone();
             added[field] = value;
+            assert!(confirms_without_review(&added), "{field}");
+            added["direct"] = json!(true);
             assert!(!confirms_without_review(&added), "{field}");
         }
     }

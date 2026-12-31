@@ -77,7 +77,6 @@ app-manage-software-repositories-050982 = ソフトウェアリポジトリの�
 app-monthly-installs-5be167 = 毎月のインストール
 app-name-dcd1d5 = 名前
 app-network-1744b9 = ネットワーク
-app-new-access-in-this-update-0a2738 = このアップデートでの新しいアクセス
 app-no-app-selected-220f87 = アプリが選択されていません
 app-no-apps-in-this-category-yet-556223 = このカテゴリにはまだアプリがありません。
 app-no-categories-yet-7373b4 = カテゴリはまだありません。

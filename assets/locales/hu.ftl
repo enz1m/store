@@ -76,7 +76,6 @@ app-manage-software-repositories-050982 = Szoftvertárolók kezelése
 app-monthly-installs-5be167 = Havi telepítések
 app-name-dcd1d5 = Név
 app-network-1744b9 = Hálózat
-app-new-access-in-this-update-0a2738 = Új hozzáférés ebben a frissítésben
 app-no-app-selected-220f87 = Nincs kiválasztott alkalmazás
 app-no-apps-in-this-category-yet-556223 = Ebben a kategóriában még nincsenek alkalmazások.
 app-no-categories-yet-7373b4 = Még nincsenek kategóriák.

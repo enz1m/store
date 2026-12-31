@@ -76,7 +76,6 @@ app-manage-software-repositories-050982 = Softwarerepository’s beheren
 app-monthly-installs-5be167 = Maandelijkse installaties
 app-name-dcd1d5 = Naam
 app-network-1744b9 = Netwerk
-app-new-access-in-this-update-0a2738 = Nieuwe toegang in deze update
 app-no-app-selected-220f87 = Geen app geselecteerd
 app-no-apps-in-this-category-yet-556223 = Nog geen apps in deze categorie.
 app-no-categories-yet-7373b4 = Nog geen categorieën.

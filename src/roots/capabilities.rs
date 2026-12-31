@@ -44,30 +44,6 @@ impl DataCapability {
         }
     }
 
-    pub(crate) fn permission_notice(
-        &self,
-        change: (String, String, Vec<String>),
-    ) -> io::Result<()> {
-        const NAME: &str = "permission-notice";
-        let mut changes: Vec<(String, String, Vec<String>)> = self
-            .root
-            .read_bounded(NAME, 256 * 1024)
-            .ok()
-            .flatten()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
-        if let Some(old) = changes.iter_mut().find(|old| old.0 == change.0) {
-            for title in change.2 {
-                if !old.2.contains(&title) {
-                    old.2.push(title);
-                }
-            }
-        } else {
-            changes.push(change);
-        }
-        self.root.write_atomic(NAME, &serde_json::to_vec(&changes)?)
-    }
-
     pub(crate) fn set_automatic_updates(&self, on: bool) -> io::Result<()> {
         self.root
             .write_atomic(AUTOMATIC_UPDATES_FILE, if on { b"on\n" } else { b"off\n" })
