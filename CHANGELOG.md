@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.38 — 2026-12-31
+
+- App updates that need new permissions install by themselves. A failed change is reported once, with the reason, and you can try again.
+
 ## 0.1.37 — 2026-12-30
 
 - Discover describes Maps and Messages more clearly.
