@@ -31,6 +31,9 @@
   <icon type="stock">dev.enzim.Store</icon>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.39" date="2027-01-01">
+      <description><p>Menus and controls follow your desktop appearance more closely.</p></description>
+    </release>
     <release version="0.1.38" date="2026-12-31">
       <description><p>App updates that need new permissions install by themselves. A failed change is reported once, with the reason, and you can try again.</p></description>
     </release>

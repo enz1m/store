@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.39 — 2027-01-01
+
+- Menus and controls follow your desktop appearance more closely.
+
 ## 0.1.38 — 2026-12-31
 
 - App updates that need new permissions install by themselves. A failed change is reported once, with the reason, and you can try again.
