@@ -31,6 +31,9 @@
   <icon type="stock">dev.enzim.Store</icon>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.41" date="2027-01-02">
+      <description><p>Store now explains how to retry a change you declined on the desktop.</p></description>
+    </release>
     <release version="0.1.40" date="2027-01-02">
       <description><p>Store shows when it is checking for updates. Checks stop if they take too long, and declining one update lets the others continue.</p></description>
     </release>

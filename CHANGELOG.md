@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.41 — 2027-01-02
+
+- Store now explains how to retry a change you declined on the desktop.
+
 ## 0.1.40 — 2027-01-02
 
 - Store shows when it is checking for updates. Checks stop if they take too long, and declining one update lets the others continue.
