@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.42 — 2027-01-02
+
+- Find apps that can open a file you selected in Files.
+
 ## 0.1.41 — 2027-01-02
 
 - Store now explains how to retry a change you declined on the desktop.
