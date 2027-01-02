@@ -58,6 +58,9 @@ impl Store {
     fn operations_signature(&self) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
+        for app in self.reviewing_updates() {
+            app.hash(&mut h);
+        }
         for op in &self.operations {
             op.app_id.hash(&mut h);
             op.attempt.hash(&mut h);

@@ -314,7 +314,7 @@ impl Store {
         Task::batch([refused, self.start_next_review()])
     }
 
-    fn abandon_pending_updates(&mut self) {
+    pub(crate) fn abandon_pending_updates(&mut self) {
         use enzui_widgets::toast::ToastTone;
         use enzui_widgets::toast_host::ToastSpec;
         self.pending_install_retries.clear();

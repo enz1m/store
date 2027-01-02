@@ -49,6 +49,19 @@ pub(crate) struct Consent {
 }
 
 impl Store {
+    pub(crate) fn reviewing_updates(&self) -> impl Iterator<Item = &str> {
+        self.install_consent
+            .as_ref()
+            .filter(|c| c.kind == OpKind::Update && c.plan.is_none() && c.error.is_none())
+            .map(|c| c.app_id.as_str())
+            .into_iter()
+            .chain(
+                self.pending_update_reviews
+                    .iter()
+                    .map(|(id, _)| id.as_str()),
+            )
+    }
+
     #[cfg(test)]
     pub(crate) fn start_install_consent(&mut self, app_id: String, name: String) -> Task<Message> {
         self.start_transaction_consent(app_id, name, OpKind::Install)
@@ -168,45 +181,54 @@ impl Store {
             system,
             direct,
         });
-        let read = flatpak::owned_read_task(
-            self.detail_owner.dispatcher(),
-            generation,
-            cancellation,
-            move |token| {
-                if direct {
-                    services::direct_review::prepare(
-                        &services::direct_review::DirectReviewRequest {
-                            app_id: &app_id,
-                            remote: &remote,
-                            update: kind == OpKind::Update,
-                            system,
-                            gpg_verify,
-                        },
-                        &token,
-                    )
-                } else {
-                    services::install_review::prepare(
-                        &app_id,
-                        &remote,
-                        &target,
-                        kind == OpKind::Update,
+        let review = self.detail_owner.submit(generation, move |context| {
+            let token = cancellation.with_blocking_context(context);
+            if direct {
+                services::direct_review::prepare(
+                    &services::direct_review::DirectReviewRequest {
+                        app_id: &app_id,
+                        remote: &remote,
+                        update: kind == OpKind::Update,
                         system,
-                        &token,
-                    )
-                }
-            },
-            move |result| Message::InstallReviewLoaded(generation, result),
-            move |terminal| {
-                Message::InstallReviewLoaded(
-                    generation,
-                    Err(crate::i18n::format(
-                        crate::i18n::localizer(),
-                        "Permission review unavailable: {}",
-                        &[("arg0", &(terminal.message()))],
-                    )),
+                        gpg_verify,
+                    },
+                    &token,
                 )
-            },
-        );
+            } else {
+                services::install_review::prepare(
+                    &app_id,
+                    &remote,
+                    &target,
+                    kind == OpKind::Update,
+                    system,
+                    &token,
+                )
+            }
+        });
+        let read = Task::future(async move {
+            // The process deadline excludes queueing and desktop proxy resolution.
+            let result = if kind == OpKind::Update {
+                match tokio::time::timeout(std::time::Duration::from_secs(60), review).await {
+                    Ok(answer) => answer,
+                    Err(_) => {
+                        return Message::InstallReviewLoaded(
+                            generation,
+                            Err("It took too long. Try again.".into()),
+                        );
+                    }
+                }
+            } else {
+                review.await
+            };
+            let plan = result.into_result().unwrap_or_else(|error| {
+                Err(crate::i18n::format(
+                    crate::i18n::localizer(),
+                    "Permission review unavailable: {}",
+                    &[("arg0", &flatpak::ReadTaskError::from(error).message())],
+                ))
+            });
+            Message::InstallReviewLoaded(generation, plan)
+        });
         Task::batch([iced::advanced::widget::operate(open), read])
     }
 

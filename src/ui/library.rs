@@ -424,10 +424,21 @@ pub(crate) fn view<'a>(store: &'a Store, rows: &'a [AppEntry], width: f32) -> El
     // it sits at the foot of a full row pitch, a band of empty space under
     // the search field.
     let installed_label = installed_section_label(store.update_discovery.badge());
+    let checking = Rc::new(
+        store
+            .reviewing_updates()
+            .map(str::to_owned)
+            .collect::<std::collections::HashSet<_>>(),
+    );
+    let updating = !checking.is_empty()
+        || store
+            .operations
+            .iter()
+            .any(|op| op.kind == crate::model::OpKind::Update && !op.finished);
     let mut owned_items: Vec<LibraryItem> = library_items(rows);
     if let Some(LibraryItem::Section(lead)) = owned_items.first() {
         body.push(
-            container(section_line(lead, installed_label))
+            container(section_line(lead, installed_label, updating))
                 .padding(
                     Padding::new(0.0)
                         .top(SpaceToken::Lg.px())
@@ -517,15 +528,19 @@ pub(crate) fn view<'a>(store: &'a Store, rows: &'a [AppEntry], width: f32) -> El
             // `owned_rows` is cloned above.
             let update_authorizations = Rc::clone(&update_authorizations);
             let running_ops = Rc::clone(&running_ops);
+            let checking = Rc::clone(&checking);
             let list: Element<'static, Message> =
                 enz_virtual_list(provider, chrome::row_pitch(), move |_i, item| {
                     let content = match item {
-                        LibraryItem::Section(section) => section_row(section, installed_label),
+                        LibraryItem::Section(section) => {
+                            section_row(section, installed_label, updating)
+                        }
                         LibraryItem::App(entry) => installed_row(
                             entry,
                             density,
                             update_authorizations.get(&entry.id).copied(),
                             running_ops.get(&entry.id),
+                            checking.contains(&entry.id),
                         ),
                     };
                     container(content)
@@ -659,6 +674,16 @@ pub(crate) enum LibrarySection {
     UpToDate,
 }
 
+fn update_progress<'a>(name: &str) -> Element<'a, Message> {
+    chrome::progress_pill(
+        crate::model::OpKind::Update.verb(),
+        name,
+        enzui_widgets::gauge::Sampled::Unsampled,
+        Length::Fixed(rows::ROW_PROGRESS_PILL_WIDTH),
+        ButtonSize::Sm.tokens().height,
+    )
+}
+
 /// A heading inside the installed list, with the count it heads.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SectionHeading {
@@ -740,6 +765,7 @@ impl enzui_core::virtual_sequence::KeyedProvider<LibraryItem> for LibraryItems {
 fn section_row<'a>(
     heading: &SectionHeading,
     installed_label: &'static str,
+    updating: bool,
 ) -> Element<'a, Message> {
     // The same measure the app rows use, so the heading starts at their edge.
     // The search field's trailing gutter too, so every section's count ends
@@ -747,6 +773,7 @@ fn section_row<'a>(
     container(chrome::readable_measure(section_line(
         heading,
         installed_label,
+        updating,
     )))
     .padding(
         Padding::new(0.0)
@@ -764,6 +791,7 @@ fn section_row<'a>(
 fn section_line<'a>(
     heading: &SectionHeading,
     installed_label: &'static str,
+    updating: bool,
 ) -> Element<'a, Message> {
     let mut line = row![]
         .spacing(SpaceToken::Sm.px())
@@ -777,7 +805,9 @@ fn section_line<'a>(
                 chrome::muted_caption(crate::model::update_count_label(heading.count)),
             ]);
             // One update has its own button on its row.
-            if heading.count > 1 {
+            if heading.count > 1 && updating {
+                line = line.push(update_progress(crate::ui::detail::update_all_label()));
+            } else if heading.count > 1 {
                 line = line.push(
                     enz_button(
                         crate::ui::detail::update_all_label(),

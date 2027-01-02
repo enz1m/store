@@ -108,8 +108,13 @@ impl Store {
     }
 
     pub(crate) fn batch4_update_requested(&mut self, id: String, name: String) -> Task<Message> {
-        // The individual review now owns this decision, including Cancel.
-        self.pending_update_reviews.retain(|(app, _)| app != &id);
+        if self.reviewing_updates().any(|app| app == id) {
+            return Task::none();
+        }
+        if self.install_consent.is_some() {
+            self.pending_update_reviews.push_back((id, name));
+            return Task::none();
+        }
         self.start_operation(id, name, OpKind::Update)
     }
 
@@ -128,10 +133,6 @@ impl Store {
                 (id.clone(), name)
             })
             .collect();
-        // A queue entry whose start was refused (a modal was open, a busy
-        // worker, another operation on that app) leaves the queue non-empty
-        // with nothing in flight. Only an actual consent dialog or running
-        // update means "already updating"; otherwise rebuild the queue.
         if self.install_consent.is_some()
             || self
                 .operations
@@ -153,8 +154,16 @@ impl Store {
         {
             return Task::none();
         }
-        if let Some((id, name)) = self.pending_update_reviews.pop_front() {
-            return self.start_operation(id, name, OpKind::Update);
+        if !self.pending_update_reviews.is_empty() && self.a_modal_is_open() {
+            self.abandon_pending_updates();
+            return Task::none();
+        }
+        // A synchronous refusal has no completion event to advance the queue.
+        while let Some((id, name)) = self.pending_update_reviews.pop_front() {
+            let task = self.start_operation(id, name, OpKind::Update);
+            if self.install_consent.is_some() {
+                return task;
+            }
         }
         self.start_next_install_retry()
     }

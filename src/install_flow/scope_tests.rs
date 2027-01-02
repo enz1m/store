@@ -96,6 +96,45 @@ fn update_all_starts_only_the_scopes_this_build_can_authorize() {
 }
 
 #[test]
+fn update_check_replaces_the_row_and_bulk_actions_without_a_dialog() {
+    let apps = ["org.test.One", "org.test.Two"];
+    let mut store = library_store(
+        apps.map(|id| installed_user(id, id)).into(),
+        vec![remote("flathub", "user")],
+    );
+    store.deliver_known_updates(apps.map(AvailableUpdate::user).into());
+    let _ = store.update(Message::UpdateAllRequested);
+    let view = nodes(&store);
+    assert_eq!(role_count(&view, Role::Group, "Updating org.test.One"), 1);
+    assert_eq!(role_count(&view, Role::Button, "Update all"), 0);
+    assert_eq!(role_count(&view, Role::Button, "Cancel"), 0);
+}
+
+#[test]
+fn update_all_skips_a_missing_repository_and_reviews_the_next_app() {
+    let mut store = library_store(
+        vec![
+            installed_in("org.test.One", "One", InstallScope::User, "missing"),
+            installed_user("org.test.Two", "Two"),
+        ],
+        vec![remote("flathub", "user")],
+    );
+    store.deliver_known_updates(
+        ["org.test.One", "org.test.Two"]
+            .map(AvailableUpdate::user)
+            .into(),
+    );
+    let _ = store.update(Message::UpdateAllRequested);
+
+    assert_eq!(
+        store.install_consent.as_ref().unwrap().app_id,
+        "org.test.Two"
+    );
+    let _ = store.update(Message::InstallConsentCancel);
+    assert_eq!(store.failure_notices[0].apps[0].0, "org.test.One");
+}
+
+#[test]
 fn update_all_continues_after_one_app_fails() {
     let apps = ["org.test.One", "org.test.Two", "org.test.Three"];
     let mut store = library_store(

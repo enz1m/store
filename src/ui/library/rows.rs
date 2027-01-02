@@ -12,7 +12,7 @@ use enzui_widgets::toolbar_icon::enz_toolbar_icon;
 use iced::widget::{Space, column, container, row};
 use iced::{Alignment, Element, Length, Padding};
 
-const ROW_PROGRESS_PILL_WIDTH: f32 = 116.0;
+pub(super) const ROW_PROGRESS_PILL_WIDTH: f32 = 116.0;
 
 /// Resolve Update from its reporting installation independently of the installed copy used by Remove; no reported update yields no control.
 pub(crate) fn installed_row<'a>(
@@ -20,10 +20,12 @@ pub(crate) fn installed_row<'a>(
     density: RowDensity,
     update: Option<crate::services::Authorization>,
     operation: Option<&OperationState>,
+    checking: bool,
 ) -> Element<'a, Message> {
     let running = operation.filter(|op| !op.finished);
     // An update that no longer waits has no failure to explain.
     let failure = operation
+        .filter(|_| !checking)
         .filter(|op| op.kind != crate::model::OpKind::Update || entry.update_available)
         .and_then(|op| op.error.clone());
     // Whether this row offers its own Update control. When it does, the
@@ -87,9 +89,9 @@ pub(crate) fn installed_row<'a>(
             ))
             .tooltip(crate::i18n::label("Details")),
     );
-    // A running update or removal turns the row's actions into its progress:
-    // the pill where the Update button sits, and Cancel beside it.
-    if let Some(op) = running {
+    if checking {
+        actions = actions.push(super::update_progress(&entry.name));
+    } else if let Some(op) = running {
         let progress = if op.cancel.cancel_is_actionable() || !op.cancel.offers_cancel() {
             chrome::progress_pill(
                 op.kind.verb(),
@@ -106,6 +108,8 @@ pub(crate) fn installed_row<'a>(
         if let Some(cancel) = chrome::cancel_icon(op) {
             actions = actions.push(cancel);
         }
+    }
+    if checking || running.is_some() {
         return chrome::app_row(
             entry.icon_image.as_ref(),
             &entry.name,

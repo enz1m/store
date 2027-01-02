@@ -507,7 +507,14 @@ fn header_actions<'a>(
     let mut buttons: Vec<Element<'a, Message>> = Vec::new();
     let mut notes: Vec<Element<'a, Message>> = Vec::new();
 
-    if let Some(op) = store
+    if store.reviewing_updates().any(|app| app == app_id) {
+        buttons.push(chrome::progress_action(
+            crate::model::OpKind::Update.verb(),
+            name,
+            enzui_widgets::gauge::Sampled::Unsampled,
+            Length::Fixed(DETAIL_ACTION_WIDTH),
+        ));
+    } else if let Some(op) = store
         .operation_for(app_id)
         .filter(|op| !op.finished && op.error.is_none())
     {
