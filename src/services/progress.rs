@@ -22,7 +22,8 @@ pub(crate) struct Failure {
 pub(crate) const NO_CONNECTION: &str = "There is no internet connection.";
 pub(crate) const UNREACHABLE: &str = "The server could not be reached. Try again later.";
 pub(crate) const OUT_OF_SPACE: &str = "There is not enough free disk space.";
-pub(crate) const NOT_ALLOWED_HERE: &str = "This needs to be done from the desktop.";
+pub(crate) const NOT_ALLOWED_HERE: &str =
+    "This session can’t make that change. Open Store from the desktop and try again.";
 pub(crate) const UNKNOWN_REASON: &str =
     "The reason is not known. The system journal has the details.";
 

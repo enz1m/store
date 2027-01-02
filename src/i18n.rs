@@ -585,7 +585,7 @@ const MESSAGES: &[(&str, &str)] = &[
     ("There is no internet connection.", "app-reason-no-connection"),
     ("The server could not be reached. Try again later.", "app-reason-unreachable"),
     ("There is not enough free disk space.", "app-reason-no-space"),
-    ("This needs to be done from the desktop.", "app-reason-not-allowed-here"),
+    ("This session can’t make that change. Open Store from the desktop and try again.", "app-reason-not-allowed-here"),
     ("The reason is not known. The system journal has the details.", "app-reason-unknown"),
     ("Something this app needs is not available.", "app-reason-needs-missing"),
     ("This app is no longer offered.", "app-reason-not-offered"),
