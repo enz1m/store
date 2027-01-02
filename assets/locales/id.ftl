@@ -535,3 +535,6 @@ app-list-shows-reasons = Daftar menampilkan penyebab untuk setiap aplikasi.
 app-several-not-installed = { $count } aplikasi tidak terpasang
 app-several-not-updated = { $count } aplikasi tidak diperbarui
 app-several-not-removed = { $count } aplikasi tidak dihapus
+app-opens-type = Aplikasi yang membuka { $arg0 }
+app-opens-none = Tidak ada aplikasi di Toko yang membuka jenis berkas ini.
+app-opens-unavailable = Tidak dapat memeriksa aplikasi yang membuka jenis berkas ini.

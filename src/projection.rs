@@ -18,6 +18,7 @@ pub(crate) struct ProjectionKey {
     search_query: String,
     filters: SearchFilters,
     browse_category: Option<String>,
+    media_matches: Option<std::sync::Arc<crate::services::media::Matches>>,
     catalog_sort: CatalogSort,
     installed: u64,
     catalog: u64,
@@ -111,6 +112,7 @@ impl ProjectionKey {
             search_query: store.search_query.clone(),
             filters: store.filters,
             browse_category: store.browse_category.clone(),
+            media_matches: store.media_matches.clone(),
             catalog_sort: store.catalog_sort,
             installed: hash_entries(&store.installed),
             catalog: {
@@ -181,6 +183,7 @@ impl RowProjection {
                     let mut r = crate::model::category_rows_from(
                         store.catalog_candidates().into_iter(),
                         key.as_str(),
+                        store.media_matches.as_deref(),
                     );
                     let installed = store.installed_ids();
                     for row in &mut r {

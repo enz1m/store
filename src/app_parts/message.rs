@@ -21,6 +21,7 @@ pub(crate) enum Message {
 
     /// A later Store launch should raise its existing window.
     Launched,
+    MediaLoaded(String, std::sync::Arc<services::media::Matches>),
     ReadOwnerRetryTick,
     // navigation
     Navigate(Route),
@@ -440,6 +441,7 @@ impl enzui_core::crash_report::MessageKind for Message {
             Self::UpdatesLoaded { .. } => "UpdatesLoaded",
 
             Self::Theme(..) => "Theme",
+            Self::MediaLoaded(..) => "MediaLoaded",
             Self::Launched => "Launched",
 
             Self::LaunchInstalled(..) => "LaunchInstalled",

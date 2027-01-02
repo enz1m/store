@@ -535,3 +535,6 @@ app-list-shows-reasons = 列表中显示了每个应用的原因。
 app-several-not-installed = { $count } 个应用未安装
 app-several-not-updated = { $count } 个应用未更新
 app-several-not-removed = { $count } 个应用未移除
+app-opens-type = 可打开{ $arg0 }的应用
+app-opens-none = 商店中没有可打开此类文件的应用。
+app-opens-unavailable = 无法检查哪些应用可打开此类文件。

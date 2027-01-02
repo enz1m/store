@@ -525,8 +525,33 @@ pub(crate) fn categories_view<'a>(
         let density = RowDensity::for_width(width - 32.0);
         // Leaving a category is the titlebar Back control
         // (`ui::shell::shows_back`), not a second in-content grammar.
+        let media = crate::services::media::media_type(key);
+        let title = if media.is_some() && store.media_matches.is_none() {
+            crate::i18n::text("Search apps")
+        } else if let Some(mime) = media {
+            let kind = store
+                .media_matches
+                .as_ref()
+                .filter(|m| !m.extension.is_empty())
+                .map_or_else(
+                    || mime.to_owned(),
+                    |m| {
+                        enzui_widgets::app_chooser::file_kind(
+                            mime,
+                            &format!("file.{}", m.extension),
+                        )
+                    },
+                );
+            crate::i18n::format(
+                crate::i18n::localizer(),
+                "Apps that open {}",
+                &[("arg0", &kind)],
+            )
+        } else {
+            model::browse_category_label(key)
+        };
         let head = row![
-            chrome::section_label(model::browse_category_label(key)),
+            chrome::section_label(title),
             Space::new().width(Length::Fill),
             chrome::muted_caption(model::app_count_label(rows.len())),
         ]
@@ -551,13 +576,24 @@ pub(crate) fn categories_view<'a>(
 
         if rows.is_empty() {
             let body = enz_scroll_column(vec![
-                container(
+                container(if media.is_some() {
+                    let text = if store.media_matches.is_none() || store.loading_catalog {
+                        "Loading catalogue…"
+                    } else if store.media_matches.as_ref().is_some_and(|m| !m.available)
+                        || store.catalog_error.is_some()
+                    {
+                        "Couldn’t check which apps open this file type."
+                    } else {
+                        "No apps in Store open this file type."
+                    };
+                    enz_status_page(crate::i18n::label(text)).icon("package")
+                } else {
                     enz_status_page(crate::i18n::label("No apps in this category yet."))
                         .icon("package")
                         .description(crate::i18n::label(
                             "There are no matching apps in the current catalogue.",
-                        )),
-                )
+                        ))
+                })
                 .width(Length::Fill)
                 .into(),
             ])

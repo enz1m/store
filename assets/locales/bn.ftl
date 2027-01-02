@@ -535,3 +535,6 @@ app-list-shows-reasons = তালিকায় প্রতিটি অ্�
 app-several-not-installed = { $count }টি অ্যাপ ইনস্টল হয়নি
 app-several-not-updated = { $count }টি অ্যাপ আপডেট হয়নি
 app-several-not-removed = { $count }টি অ্যাপ সরানো হয়নি
+app-opens-type = { $arg0 } খুলতে পারে এমন অ্যাপ
+app-opens-none = স্টোরের কোনো অ্যাপ এই ধরনের ফাইল খুলতে পারে না।
+app-opens-unavailable = কোন অ্যাপ এই ধরনের ফাইল খুলতে পারে তা যাচাই করা যায়নি।

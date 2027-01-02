@@ -533,3 +533,6 @@ app-list-shows-reasons = De lijst toont de reden per app.
 app-several-not-installed = { $count } apps niet geïnstalleerd
 app-several-not-updated = { $count } apps niet bijgewerkt
 app-several-not-removed = { $count } apps niet verwijderd
+app-opens-type = Apps voor { $arg0 }
+app-opens-none = Geen app in de Store opent dit bestandstype.
+app-opens-unavailable = Kan niet nagaan welke apps dit bestandstype openen.

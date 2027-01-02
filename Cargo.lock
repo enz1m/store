@@ -959,6 +959,7 @@ dependencies = [
  "iced",
  "iced_renderer",
  "iced_test",
+ "quick-xml",
  "resvg 0.45.1",
  "rustix",
  "serde",

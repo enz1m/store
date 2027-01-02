@@ -535,3 +535,6 @@ app-list-shows-reasons = सूची में हर ऐप का कार�
 app-several-not-installed = { $count } ऐप इंस्टॉल नहीं हुए
 app-several-not-updated = { $count } ऐप अपडेट नहीं हुए
 app-several-not-removed = { $count } ऐप नहीं हटाए गए
+app-opens-type = { $arg0 } खोलने वाले ऐप
+app-opens-none = स्टोर का कोई ऐप इस प्रकार की फ़ाइल नहीं खोलता।
+app-opens-unavailable = यह जाँचा नहीं जा सका कि कौन से ऐप इस प्रकार की फ़ाइल खोलते हैं।

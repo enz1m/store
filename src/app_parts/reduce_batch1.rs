@@ -45,6 +45,36 @@ impl Store {
         Task::batch(self.close_detail_modals_for_host())
     }
 
+    pub(crate) fn open_media(&mut self, uri: String) -> Task<Message> {
+        self.media_matches = None;
+        self.search_popup_open = false;
+        let navigate = self.batch1_navigate(Route::Categories);
+        let select = self.batch1_category_selected(uri.clone());
+        let load = if matches!(self.update_discovery, services::UpdateDiscovery::Loading) {
+            Task::none()
+        } else {
+            Self::load_media(uri)
+        };
+        Task::batch([navigate, select, load])
+    }
+
+    pub(crate) fn load_media(uri: String) -> Task<Message> {
+        Task::perform(
+            async move {
+                let key = uri.clone();
+                let matches = tokio::task::spawn_blocking(move || {
+                    services::media::media_type(&key)
+                        .map(services::media::lookup)
+                        .unwrap_or_default()
+                })
+                .await
+                .unwrap_or_default();
+                (uri, std::sync::Arc::new(matches))
+            },
+            |(uri, matches)| Message::MediaLoaded(uri, matches),
+        )
+    }
+
     pub(crate) fn batch1_category_selected(&mut self, key: String) -> Task<Message> {
         self.browse_category = Some(key);
         self.route = Route::Categories;

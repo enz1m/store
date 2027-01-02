@@ -207,7 +207,12 @@ impl LocalIcons {
         let active = rustix::fs::readlinkat(directory.as_fd(), "active", Vec::new()).ok()?;
         let commit = active.to_str().ok().filter(|value| checksum(value))?;
         let deployment = child(&directory, commit, self.uid, true)?;
-        child(&deployment, "icons", self.uid, true)
+        Some(deployment)
+    }
+
+    pub(super) fn appstream_xml(&self, remote: &RemoteInfo) -> Option<File> {
+        let deployment = self.appstream(remote, std::env::consts::ARCH)?;
+        child(&deployment, "appstream.xml.gz", self.uid, false)
     }
 
     pub(super) fn hydrate_appstream(
@@ -217,7 +222,10 @@ impl LocalIcons {
         arch: &str,
         is_cancelled: &dyn Fn() -> bool,
     ) {
-        let Some(directory) = self.appstream(remote, arch) else {
+        let Some(directory) = self
+            .appstream(remote, arch)
+            .and_then(|root| child(&root, "icons", self.uid, true))
+        else {
             return;
         };
         let sizes: Vec<_> = ["128x128", "64x64"]

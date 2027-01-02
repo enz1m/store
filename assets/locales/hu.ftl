@@ -533,3 +533,6 @@ app-list-shows-reasons = A lista minden alkalmazásnál mutatja az okot.
 app-several-not-installed = { $count } alkalmazás nincs telepítve
 app-several-not-updated = { $count } alkalmazás nem frissült
 app-several-not-removed = { $count } alkalmazás nincs eltávolítva
+app-opens-type = Megnyitásra alkalmas alkalmazások · { $arg0 }
+app-opens-none = Az Áruházban nincs ilyen fájltípust megnyitó alkalmazás.
+app-opens-unavailable = Nem sikerült ellenőrizni, mely alkalmazások nyitják meg ezt a fájltípust.

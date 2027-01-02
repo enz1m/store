@@ -14,6 +14,7 @@ pub(crate) mod direct_review;
 pub(crate) mod flatpak_failure;
 pub(crate) mod install_review;
 mod local_icons;
+pub(crate) mod media;
 pub(crate) mod permission_failure;
 mod process;
 pub(crate) mod support;

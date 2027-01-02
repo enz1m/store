@@ -176,10 +176,18 @@ pub(crate) fn category_previews<'a>(
 pub(crate) fn category_rows_from<'a>(
     catalog: impl Iterator<Item = &'a AppEntry>,
     category: &str,
+    matches: Option<&crate::services::media::Matches>,
 ) -> Vec<AppEntry> {
     let key = category.trim().to_ascii_lowercase();
+    let media = crate::services::media::media_type(&key).is_some();
     let mut rows: Vec<AppEntry> = catalog
-        .filter(|e| e.category.eq_ignore_ascii_case(&key))
+        .filter(|e| {
+            if media {
+                matches.is_some_and(|m| m.apps.contains(&(e.origin.clone(), e.id.clone())))
+            } else {
+                e.category.eq_ignore_ascii_case(&key)
+            }
+        })
         .cloned()
         .collect();
     rows.sort_by(|a, b| {

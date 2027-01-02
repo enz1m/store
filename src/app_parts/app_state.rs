@@ -26,6 +26,7 @@ pub(crate) struct Store {
     pub(crate) permission_service: bool,
     pub(crate) route: Route,
     pub(crate) previous_route: Route,
+    pub media_matches: Option<std::sync::Arc<services::media::Matches>>,
     pub browse_category: Option<String>,
     /// `None` shows sectioned Discover; a collection opens its full list.
     pub expanded_collection: Option<model::CollectionKind>,

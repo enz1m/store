@@ -535,3 +535,6 @@ app-list-shows-reasons = リストに各アプリの理由が表示されます�
 app-several-not-installed = { $count } 個のアプリをインストールできませんでした
 app-several-not-updated = { $count } 個のアプリを更新できませんでした
 app-several-not-removed = { $count } 個のアプリを削除できませんでした
+app-opens-type = { $arg0 }を開けるアプリ
+app-opens-none = この種類のファイルを開けるアプリはストアにありません。
+app-opens-unavailable = この種類のファイルを開けるアプリを確認できませんでした。

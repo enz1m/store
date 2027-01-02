@@ -561,3 +561,6 @@ app-several-not-removed = { $count ->
     [few] { $count } aplikacje nie zostały usunięte
    *[other] { $count } aplikacji nie zostało usuniętych
 }
+app-opens-type = Aplikacje otwierające { $arg0 }
+app-opens-none = Żadna aplikacja w sklepie nie otwiera tego typu plików.
+app-opens-unavailable = Nie udało się sprawdzić, które aplikacje otwierają ten typ plików.

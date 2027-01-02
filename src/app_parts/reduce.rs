@@ -18,7 +18,16 @@ impl Store {
         let category = self.browse_category.is_some();
         let popup = self.search_popup_open;
         let filters = self.filters;
-        let task = self.update_routed(message);
+        // The first update scan populates Flatpak’s AppStream cache on a fresh account.
+        let loading = matches!(self.update_discovery, services::UpdateDiscovery::Loading);
+        let mut task = self.update_routed(message);
+        if loading
+            && !matches!(self.update_discovery, services::UpdateDiscovery::Loading)
+            && let Some(key) = &self.browse_category
+            && services::media::media_type(key).is_some()
+        {
+            task = Task::batch([task, Self::load_media(key.clone())]);
+        }
         if popup != self.search_popup_open
             || (!self.search_popup_open && self.route != Route::Search)
         {
@@ -80,10 +89,27 @@ impl Store {
                 Task::none()
             }
             Message::Launched => {
-                let (_, raise) = self.instance.drain(self.window);
+                let (intents, raise) = self.instance.drain(self.window);
+                for intent in intents.into_iter().rev() {
+                    if let enzui_core::activation::ApplicationIntent::Open(uris) = intent
+                        && let Some(uri) = uris
+                            .into_iter()
+                            .find(|uri| services::media::media_type(uri).is_some())
+                    {
+                        return Task::batch([raise, self.open_media(uri)]);
+                    }
+                }
                 raise
             }
 
+            Message::MediaLoaded(uri, matches) => {
+                if self.browse_category.as_ref() == Some(&uri) {
+                    self.media_matches = Some(matches);
+                    self.sync_projection();
+                    return self.fetch_visible_row_icons(&self.category_scroll.clone());
+                }
+                Task::none()
+            }
             Message::LaunchInstalled(app_id) => self.launch_installed(app_id),
             Message::AppLaunched(app_id, request, result) => {
                 self.app_launched(app_id, request, result)

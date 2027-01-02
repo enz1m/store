@@ -132,6 +132,7 @@ impl Store {
             route: boot_route,
             // With no route history, Back must remain on the startup route.
             previous_route: boot_route,
+            media_matches: None,
             browse_category: boot_category,
             expanded_collection: None,
             featured_page: None,
@@ -344,6 +345,12 @@ impl Store {
             tasks.push(store.start_remotes_read());
             tasks.push(store.start_update_check());
             tasks.push(store.dispatch_catalog_cache_load());
+        }
+        if let Some(uri) = args
+            .iter()
+            .find(|arg| services::media::media_type(arg).is_some())
+        {
+            tasks.push(store.open_media(uri.clone()));
         }
         tasks.push(theme_boot.map(|event| Message::Theme(Box::new(event))));
         if boot_repositories {
